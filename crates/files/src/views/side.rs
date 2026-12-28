@@ -12,11 +12,20 @@ fn item(ui: &mut Ui, st: &State, r: Rect, glyph: char, label: &str, on: bool, ac
     if on {
         ui.chosen(r, 8.0, st.look.contrast);
     }
-    ui.icon(glyph, rect(r.x + 9.0, r.y, 17.0, r.h), 14.0, if on { ui.c.text } else { ui.c.dim });
+    ui.icon(glyph, rect(r.x + icon_x(r.w, narrow), r.y, 17.0, r.h), 14.0, if on { ui.c.text } else { ui.c.dim });
     if !narrow {
         ui.text(label, rect(r.x + 37.0, r.y, r.w - 46.0, r.h), 13.0, if on { 500 } else { 400 }, ui.c.text);
     }
     ui.spot(r, act, label, Some(8.0)).role = Role::Choice(on);
+}
+
+/// Where the icon of an entry starts: beside its name, or in the middle when there are only icons.
+fn icon_x(width: f32, narrow: bool) -> f32 {
+    if narrow {
+        (width - 17.0) / 2.0
+    } else {
+        9.0
+    }
 }
 
 /// How high an entry and a drive are. In a low window the drives lose their bars first, then everything moves closer
@@ -78,7 +87,7 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32) {
         }
         let bars = tall > 32.0;
         let pad = if bars { 7.0 } else { 0.0 };
-        ui.icon(icon::DRIVE, rect(9.0, y + pad, 17.0, if bars { 18.0 } else { tall }), 14.0, if on { ui.c.text } else { ui.c.dim });
+        ui.icon(icon::DRIVE, rect(icon_x(width, narrow), y + pad, 17.0, if bars { 18.0 } else { tall }), 14.0, if on { ui.c.text } else { ui.c.dim });
         let mut spoken = label.clone();
         if !narrow {
             let w = width - 46.0;
