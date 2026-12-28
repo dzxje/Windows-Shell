@@ -16,6 +16,9 @@ smooth-motion = { path = "crates/motion" }
 smooth-compose = { path = "crates/compose" }
 smooth-platform = { path = "crates/platform" }
 tasks-core = { path = "crates/tasks-core" }
+files-core = { path = "crates/files-core" }
+takeover = { path = "crates/takeover" }
+window = { path = "crates/window" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.9"

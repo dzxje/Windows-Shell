@@ -1,0 +1,159 @@
+//! A thread that does everything that can take a while. It sleeps until it is told to do something, and after a change it
+//! reads back what is really so.
+use crate::sys::parts::{self, Failed, Versions};
+use crate::sys::{machine, personal, sound};
+use settings::config::{Change, FilesConfig};
+use settings::facts::{Looks, Machine, Parts, Sound};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use window::win::NEWS;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+
+pub enum Order {
+    /// The computer itself, which does not change.
+    Machine,
+    /// The programs, the settings of Tệp and the colours.
+    Read,
+    SmoothStart,
+    SmoothQuit,
+    SmoothSettings,
+    Autostart(bool),
+    Open(&'static str),
+    Default(bool),
+    Files(Change),
+    Look(personal::Value, bool),
+    Volume(f32),
+    Mute(bool),
+    /// Say so if there is no output at all.
+    Sound,
+    /// The shell's sound thread was asked to change the output; see whether it did.
+    Device(String),
+    Address(&'static str),
+    Uninstall,
+}
+
+pub enum News {
+    Machine(Machine),
+    Parts(Box<Parts>),
+    FilesConfig(Option<FilesConfig>),
+    Looks(Looks),
+    /// From the shell's sound thread.
+    Sound(Sound),
+    /// Volume and mute, read back.
+    Level(f32, bool),
+    Left(Vec<String>),
+    Failed([&'static str; 2], String),
+}
+
+/// How news reaches the window from any thread.
+#[derive(Clone)]
+pub struct Tell {
+    out: Sender<News>,
+    window: isize,
+}
+
+impl Tell {
+    pub fn tell(&self, n: News) {
+        if self.out.send(n).is_ok() {
+            let _ = unsafe { PostMessageW(Some(HWND(self.window as _)), NEWS, WPARAM(0), LPARAM(0)) };
+        }
+    }
+}
+
+pub fn start(win: HWND) -> (Sender<Order>, Tell, Receiver<News>) {
+    let (orders, inbox) = channel();
+    let (out, news) = channel();
+    let tell = Tell { out, window: win.0 as isize };
+    let mine = tell.clone();
+    std::thread::spawn(move || unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        serve(inbox, &mine);
+        if com {
+            CoUninitialize();
+        }
+    });
+    (orders, tell, news)
+}
+
+fn serve(inbox: Receiver<Order>, to: &Tell) {
+    let mut versions = Versions::default();
+    let mut waiting: Option<Order> = None;
+    loop {
+        let Some(mut order) = waiting.take().or_else(|| inbox.recv().ok()) else { return };
+        // A dragged slider sends many values; only the latest matters.
+        while let Order::Volume(_) = order {
+            match inbox.try_recv() {
+                Ok(next @ Order::Volume(_)) => order = next,
+                Ok(other) => {
+                    waiting = Some(other);
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        let outcome = |r: Result<(), Failed>| {
+            if let Err(Failed(what, why)) = r {
+                to.tell(News::Failed(what, why));
+            }
+        };
+        let read = |versions: &mut Versions| {
+            to.tell(News::Parts(Box::new(parts::read(versions))));
+            to.tell(News::FilesConfig(parts::files_config()));
+            to.tell(News::Looks(personal::read()));
+        };
+        let level = |r: windows::core::Result<(f32, bool)>| match r {
+            Ok((v, m)) => to.tell(News::Level(v, m)),
+            Err(e) => to.tell(News::Failed(["Không đổi được âm lượng", "The volume could not be changed"], e.message())),
+        };
+        match order {
+            Order::Machine => to.tell(News::Machine(machine::read())),
+            Order::Read => read(&mut versions),
+            Order::SmoothStart => {
+                outcome(parts::start_smooth());
+                read(&mut versions);
+            }
+            Order::SmoothQuit => {
+                outcome(parts::quit_smooth());
+                read(&mut versions);
+            }
+            Order::SmoothSettings => outcome(parts::smooth_settings()),
+            Order::Autostart(on) => {
+                outcome(parts::set_autostart(on));
+                read(&mut versions);
+            }
+            Order::Open(exe) => outcome(parts::open(exe)),
+            Order::Default(on) => {
+                match parts::set_default(on) {
+                    Ok(left) => to.tell(News::Left(left)),
+                    Err(e) => outcome(Err(e)),
+                }
+                read(&mut versions);
+            }
+            Order::Files(change) => {
+                outcome(parts::change_files(change));
+                to.tell(News::FilesConfig(parts::files_config()));
+            }
+            Order::Look(value, on) => {
+                if !personal::set(value, on) {
+                    to.tell(News::Failed(["Windows không nhận thay đổi", "Windows did not take the change"], String::new()));
+                }
+                to.tell(News::Looks(personal::read()));
+            }
+            Order::Volume(x) => level(sound::set_volume(x)),
+            Order::Mute(on) => level(sound::set_mute(on)),
+            Order::Sound => {
+                if !sound::present() {
+                    to.tell(News::Sound(Sound::default()));
+                }
+            }
+            Order::Device(id) => {
+                if !sound::became(&id) {
+                    to.tell(News::Failed(["Không đổi được thiết bị phát", "The output could not be changed"], String::new()));
+                }
+            }
+            Order::Address(a) => outcome(parts::open_address(a)),
+            Order::Uninstall => outcome(parts::uninstall()),
+        }
+    }
+}

@@ -252,6 +252,9 @@ fn forget_settings(shell_too: bool) -> Result<(), String> {
     if shell_too {
         files.extend(["config.toml", "config.broken.toml", "screen.json", "update.json", "crash.txt"].map(|f| data.join(f)));
     }
+    // Which language the task manager and the settings were shown in.
+    let ours = var("LOCALAPPDATA")?.join("WindowsShell");
+    files.extend(["tasks-language.txt", "settings-language.txt"].map(|f| ours.join(f)));
     for f in files {
         match std::fs::remove_file(&f) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(at(&f, e)),
