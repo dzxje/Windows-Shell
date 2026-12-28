@@ -1,5 +1,5 @@
 //! The sidebar: the user's folders, the drives, the Recycle Bin.
-use super::{icon, selected, Ui};
+use super::{icon, Ui};
 use crate::os::places::Place as Known;
 use crate::state::{Act, Role, State};
 use crate::words::w;
@@ -10,20 +10,20 @@ use smooth_shapes::{rect, Rect};
 fn item(ui: &mut Ui, st: &State, r: Rect, glyph: char, label: &str, on: bool, act: Act) {
     let narrow = st.panes().narrow;
     if on {
-        ui.p.fill(r, 10.0, selected(&ui.c));
+        ui.chosen(r, 8.0, st.look.contrast);
     }
-    ui.icon(glyph, rect(r.x + 9.0, r.y, 17.0, r.h), 15.0, ui.c.text);
+    ui.icon(glyph, rect(r.x + 9.0, r.y, 17.0, r.h), 14.0, if on { ui.c.text } else { ui.c.dim });
     if !narrow {
-        ui.text(label, rect(r.x + 37.0, r.y, r.w - 46.0, r.h), 13.0, if on { 600 } else { 400 }, ui.c.text);
+        ui.text(label, rect(r.x + 37.0, r.y, r.w - 46.0, r.h), 13.0, if on { 500 } else { 400 }, ui.c.text);
     }
-    ui.spot(r, act, label, Some(10.0)).role = Role::Choice(on);
+    ui.spot(r, act, label, Some(8.0)).role = Role::Choice(on);
 }
 
 /// How high an entry and a drive are. In a low window the drives lose their bars first, then everything moves closer
 /// together, so that the last entries can always be reached.
 fn heights(room: f32, entries: usize, drives: usize, narrow: bool) -> (f32, f32) {
-    const ROW: f32 = 32.0;
-    const BARS: f32 = 62.0;
+    const ROW: f32 = 30.0;
+    const BARS: f32 = 60.0;
     // The headings, the line, and 2 between any two.
     let rest = if narrow { 8.0 } else { 68.0 } + 15.0 + 2.0 * (entries + drives) as f32;
     if !narrow && rest + entries as f32 * ROW + drives as f32 * BARS <= room {
@@ -47,7 +47,7 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32) {
         if narrow {
             *y += 4.0;
         } else {
-            ui.text(text, rect(10.0, *y + top, width - 20.0, 16.0), 12.0, 600, ui.c.dim);
+            ui.text(text, rect(10.0, *y + top, width - 20.0, 16.0), 12.0, 500, ui.c.dim);
             *y += top + 16.0 + 6.0;
         }
     };
@@ -74,26 +74,26 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32) {
         let r: Rect = rect(0.0, y, width, tall);
         let on = here(&d.root);
         if on {
-            ui.p.fill(r, 10.0, selected(&ui.c));
+            ui.chosen(r, 8.0, st.look.contrast);
         }
         let bars = tall > 32.0;
         let pad = if bars { 7.0 } else { 0.0 };
-        ui.icon(icon::DRIVE, rect(9.0, y + pad, 17.0, if bars { 18.0 } else { tall }), 15.0, ui.c.text);
+        ui.icon(icon::DRIVE, rect(9.0, y + pad, 17.0, if bars { 18.0 } else { tall }), 14.0, if on { ui.c.text } else { ui.c.dim });
         let mut spoken = label.clone();
         if !narrow {
             let w = width - 46.0;
-            ui.text(&label, rect(37.0, y + pad, w, if bars { 18.0 } else { tall }), 13.0, if on { 600 } else { 400 }, ui.c.text);
+            ui.text(&label, rect(37.0, y + pad, w, if bars { 18.0 } else { tall }), 13.0, if on { 500 } else { 400 }, ui.c.text);
             if let Some((free, total)) = room.filter(|_| bars) {
-                let bar = rect(37.0, y + 30.0, w, 4.0);
-                ui.p.fill(bar, 2.0, ui.c.track);
+                let bar = rect(37.0, y + 29.0, w, 3.0);
+                ui.p.fill(bar, 1.5, ui.c.track);
                 let used = f32::from(percent(total.saturating_sub(free), total)) / 100.0;
-                ui.p.fill(rect(bar.x, bar.y, bar.w * used, 4.0), 2.0, ui.c.accent);
+                ui.p.fill(rect(bar.x, bar.y, bar.w * used, 3.0), 1.5, ui.c.accent);
                 let line = format!("{} {} / {}", words.free, size(free, decimal), size(total, decimal));
-                ui.text(&line, rect(37.0, y + 39.0, w, 16.0), 12.0, 400, ui.c.dim);
+                ui.text(&line, rect(37.0, y + 37.0, w, 16.0), 12.0, 400, ui.c.dim);
                 spoken = format!("{label}, {line}");
             }
         }
-        ui.spot(r, Act::Go(Place::Dir(d.root.clone())), &spoken, Some(10.0)).role = Role::Choice(on);
+        ui.spot(r, Act::Go(Place::Dir(d.root.clone())), &spoken, Some(8.0)).role = Role::Choice(on);
         y += tall + 2.0;
     }
     y += 6.0;
@@ -112,8 +112,8 @@ mod tests {
 
     #[test]
     fn everything_fits_the_lowest_window() {
-        assert_eq!(heights(600.0, 8, 2, false), (32.0, 62.0));
-        assert_eq!(heights(450.0, 8, 2, false).1, 32.0, "the bars go first");
+        assert_eq!(heights(600.0, 8, 2, false), (30.0, 60.0));
+        assert_eq!(heights(450.0, 8, 2, false).1, 30.0, "the bars go first");
         for narrow in [false, true] {
             // The least height of the window, without what is above and below.
             let room = crate::app::LEAST.1 - files_core::layout::TOP - 10.0;

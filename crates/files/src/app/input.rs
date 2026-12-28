@@ -12,6 +12,7 @@ use files_core::tabs::View;
 use smooth_core::edit::TextBox;
 use smooth_shapes::{rect, Rect};
 use std::collections::HashSet;
+use window::lights::Light;
 
 /// What the held button is doing.
 #[derive(Default)]
@@ -87,6 +88,7 @@ impl App {
                 if matches!(self.mouse.drag, Drag::None) {
                     self.mouse.at = None;
                     let _ = self.screen.hover(None);
+                    self.lights(false, None);
                 }
             }
             Ev::Press(b, x, y, keys) => {
@@ -108,21 +110,28 @@ impl App {
             Ev::Lost => self.drop_drag(),
             Ev::Wheel(delta) => self.wheel(delta),
             Ev::MaxHover(true) => {
-                let at = self.screen.title_spots().find(|s| s.act == Act::Maximise).map(|s| (s.r, s.glow.unwrap_or(0.0)));
-                let _ = self.screen.hover(at);
+                let _ = self.screen.hover(None);
                 self.mouse.on_max = true;
+                self.lights(true, self.st.light_down);
             }
             Ev::MaxHover(false) => {
                 // It may arrive after the pointer is already on something else.
                 if std::mem::take(&mut self.mouse.on_max) {
                     let _ = self.screen.hover(None);
+                    self.lights(false, None);
                 }
             }
-            Ev::Maximise => win::toggle_maximise(self.window),
+            Ev::MaxDown => self.lights(true, Some(Light::Zoom)),
+            Ev::Maximise => {
+                self.lights(self.st.lights_over, None);
+                win::toggle_maximise(self.window);
+            }
             Ev::Key(vk, keys) => self.key(vk, keys),
             Ev::Char(c) => self.char(c),
             Ev::Ime(i) => self.ime(i),
             Ev::Active(on) => {
+                self.st.inactive = !on;
+                self.dirty |= screen::TOP_PANE;
                 if !on {
                     self.close_menu();
                 } else {
@@ -146,6 +155,14 @@ impl App {
             Ev::Ask(uia::Ask::Press(act)) => self.act(act),
             Ev::Ask(uia::Ask::Focus(Act::Row(row))) => self.select_row(row),
             Ev::Ask(uia::Ask::Focus(_)) => {}
+        }
+    }
+
+    /// The window's buttons look different: the pane with them is painted again, and only then.
+    fn lights(&mut self, over: bool, down: Option<Light>) {
+        if (over, down) != (self.st.lights_over, self.st.light_down) {
+            (self.st.lights_over, self.st.light_down) = (over, down);
+            self.dirty |= screen::TOP_PANE;
         }
     }
 
@@ -185,11 +202,18 @@ impl App {
     }
 
     fn highlight(&mut self) {
+        // On the green button the pointer is in Windows' part, and where it was last is out of date.
+        if self.mouse.on_max {
+            return;
+        }
         let Some(at) = self.mouse.at else {
             let _ = self.screen.hover(None);
+            self.lights(false, None);
             return;
         };
         let glow = |s: &Spot| s.glow.map(|q| (s.r, q));
+        let over = self.st.menu.is_none() && matches!(self.under(at), Under::Spot(s) if s.act.light().is_some());
+        self.lights(over, self.st.light_down);
         if let Some(m) = &self.st.menu {
             let spot = self.screen.spot_in(Pane::Menu, at.0, at.1);
             let _ = self.screen.hover(spot.and_then(glow));
@@ -209,7 +233,7 @@ impl App {
                 let selected = self.st.folder().keys.get(row).is_some_and(|k| self.st.folder().sel.is_selected(k));
                 self.cell(row).filter(|_| !selected).map(|c| {
                     let top = c.y.max(body.y);
-                    (rect(c.x, top, c.w, (c.bottom().min(body.bottom()) - top).max(0.0)), if self.st.view() == View::Grid { 12.0 } else { 10.0 })
+                    (rect(c.x, top, c.w, (c.bottom().min(body.bottom()) - top).max(0.0)), if self.st.view() == View::Grid { 10.0 } else { 8.0 })
                 })
             }
             _ => None,
@@ -306,7 +330,8 @@ impl App {
             }
             Under::Spot(s) => {
                 // The window's own buttons work whatever is being typed.
-                if matches!(s.act, Act::Minimise | Act::Maximise | Act::CloseWindow) {
+                if let Some(light) = s.act.light() {
+                    self.lights(true, Some(light));
                     self.mouse.drag = Drag::Press(s.act, s.r);
                     return;
                 }
@@ -518,11 +543,13 @@ impl App {
             let _ = self.screen.band(None);
         }
         self.mouse.drag = Drag::None;
+        self.lights(self.st.lights_over, None);
     }
 
     fn release(&mut self, button: Button, at: (f32, f32), keys: Keys) {
         match button {
             Button::Left => {
+                self.lights(self.st.lights_over, None);
                 let drag = std::mem::take(&mut self.mouse.drag);
                 match drag {
                     Drag::Press(act, r) if r.contains(at.0, at.1) => match self.st.menu.as_ref().map(|m| m.at) {

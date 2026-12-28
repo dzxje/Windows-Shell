@@ -33,24 +33,6 @@ pub fn pop(c: &Palette) -> Color {
     }
 }
 
-/// What a selected thing lies on.
-pub fn selected(c: &Palette) -> Color {
-    if c.dark {
-        c.raised
-    } else {
-        Color::WHITE.alpha(0.95)
-    }
-}
-
-/// A button that stands on the card.
-pub fn button_fill(c: &Palette) -> Color {
-    if c.dark {
-        c.track
-    } else {
-        Color::WHITE.alpha(0.75)
-    }
-}
-
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, c: Palette) -> Self {
         Ui { p, c, spots: Vec::new(), caret: None }
@@ -70,27 +52,36 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn icon(&self, glyph: char, r: Rect, size: f32, color: Color) {
         self.p.icon(glyph, r, size, color);
     }
+    /// A separator of one physical pixel.
     pub fn line(&self, x: f32, y: f32, w: f32) {
-        self.p.fill(rect(x, y, w, 1.0), 0.0, self.c.line);
+        let k = self.p.scale;
+        self.p.fill(rect(x, (y * k).round() / k, w, 1.0 / k), 0.0, self.c.line);
+    }
+    /// The soft fill under what is chosen; the text on it stays in the colour of text. `contrast` draws its edge.
+    pub fn chosen(&self, r: Rect, radius: f32, contrast: bool) {
+        self.p.fill(r, radius, self.c.accent.alpha(if self.c.dark { 0.18 } else { 0.14 }));
+        if contrast {
+            self.p.stroke(r, radius, 1.0, self.c.text);
+        }
     }
     pub fn spot(&mut self, r: Rect, act: Act, label: &str, glow: Option<f32>) -> &mut Spot {
         let at = self.spots.len();
         self.spots.push(Spot { r, act, label: label.into(), role: Role::Button, glow });
         &mut self.spots[at]
     }
-    /// A round button with only a glyph. One that is off is dim and takes no click.
+    /// A button with only a glyph, without a fill until the pointer is on it. One that is off is dim and takes no click.
     pub fn icon_button(&mut self, r: Rect, glyph: char, size: f32, label: &str, act: Act, on: bool) {
         self.icon(glyph, r, size, if on { self.c.text } else { self.c.faint });
         if on {
-            self.spot(r, act, label, Some(r.h / 2.0));
+            self.spot(r, act, label, Some((r.h / 2.0).min(8.0)));
         }
     }
     /// A soft shadow and a rim around something that floats.
     pub fn floating(&self, r: Rect, radius: f32) {
-        let strength = if self.c.dark { 0.07 } else { 0.028 };
-        for i in 1..=5 {
+        let strength = if self.c.dark { 0.055 } else { 0.02 };
+        for i in 1..=4 {
             let grow = i as f32 * 2.0;
-            self.p.fill(r.inset(-grow, -grow).offset(0.0, 4.0), radius + grow, Color::BLACK.alpha(strength));
+            self.p.fill(r.inset(-grow, -grow).offset(0.0, 3.0), radius + grow, Color::BLACK.alpha(strength));
         }
         self.p.fill(r, radius, pop(&self.c));
         self.p.stroke(r, radius, 1.0, self.c.rim);

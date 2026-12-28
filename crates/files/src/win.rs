@@ -56,6 +56,8 @@ pub enum Ev {
     Wheel(i32),
     /// The pointer is on the maximise button, which belongs to Windows' part of the window.
     MaxHover(bool),
+    /// The button was pressed on it.
+    MaxDown,
     Maximise,
     Key(u16, Keys),
     Char(char),
@@ -211,6 +213,14 @@ fn hit_test(h: HWND, l: LPARAM) -> u32 {
     })
 }
 
+/// Whether the pointer is still on this window. Going between the green button, which is part of the frame, and its
+/// neighbours, which are not, Windows says that the pointer left; a move on the other side follows, so nothing is lost
+/// by not believing it.
+fn still_over(h: HWND) -> bool {
+    let mut p = POINT::default();
+    unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == h }
+}
+
 unsafe fn ime_string(c: HIMC, kind: IME_COMPOSITION_STRING) -> Option<String> {
     unsafe {
         let bytes = ImmGetCompositionStringW(c, kind, None, 0);
@@ -317,9 +327,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
             }
             // WM_NCMOUSELEAVE
-            0x02A2 => push(Ev::MaxHover(false)),
+            0x02A2 => {
+                if !still_over(h) {
+                    push(Ev::MaxHover(false));
+                }
+            }
             // Left to Windows these would draw an old caption button over ours.
-            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if w.0 == HTMAXBUTTON as usize => {}
+            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if w.0 == HTMAXBUTTON as usize => push(Ev::MaxDown),
             WM_NCLBUTTONUP if w.0 == HTMAXBUTTON as usize => push(Ev::Maximise),
             WM_MOUSEMOVE => {
                 if !TRACKED.replace(true) {
@@ -332,7 +346,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             // WM_MOUSELEAVE
             0x02A3 => {
                 TRACKED.set(false);
-                push(Ev::Leave);
+                if !still_over(h) {
+                    push(Ev::Leave);
+                }
             }
             WM_LBUTTONDOWN => {
                 SetCapture(h);

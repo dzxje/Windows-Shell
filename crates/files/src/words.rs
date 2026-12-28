@@ -67,6 +67,7 @@ words! {
     windows_menu: "Hiện menu của Windows", "Show Windows menu";
     terminal: "Mở Terminal ở đây", "Open Terminal here";
     copy_path: "Sao chép đường dẫn", "Copy path";
+    copy_path_short: "Chép đường dẫn", "Copy path";
     new_folder: "Thư mục mới", "New folder";
     select_all: "Chọn tất cả", "Select all";
     show_hidden: "Hiện mục ẩn", "Show hidden items";

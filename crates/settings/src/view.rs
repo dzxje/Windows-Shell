@@ -1,18 +1,19 @@
 //! Paints the window: the same frame as the task manager, a search field, and the rows of the page.
 use crate::state::State;
 use settings::catalog::Page;
-use settings::page::{Act, Block, Choice, Control, Row};
+use settings::page::{self, Act, Block, Choice, Control, Row};
 use smooth_compose::Align;
 use smooth_shapes::{rect, Rect};
 use window::chrome::{self, nav_entry, nav_footer, Question, BAR};
-use window::ui::{Model, Role, RADIUS, SMALL};
+use window::ui::{Model, Role, SMALL, SWITCH_W};
 
 pub type Ui<'a, 'b> = window::ui::Ui<'a, 'b, State>;
 
 const PAD: f32 = 16.0;
-const GAP: f32 = 6.0;
-const HEADING: f32 = 34.0;
-const SEARCH: f32 = 34.0;
+const HEADING: f32 = 24.0;
+const SEARCH: f32 = 30.0;
+/// How wide the column of a page gets in a wide window.
+const COLUMN: f32 = 720.0;
 /// Room kept free for the scroll bar.
 const SCROLL_PAD: f32 = 10.0;
 
@@ -29,18 +30,21 @@ pub fn draw(ui: &mut Ui, blocks: &[Block]) -> Layout {
 
     let mut rest = area;
     let title = ui.t("Cài đặt", "Settings");
-    chrome::title_bar(ui, rest.cut_top(BAR), title, st.maximized, [Act::Minimize, Act::Maximize, Act::Close]);
+    chrome::title_bar(ui, rest.cut_top(BAR), title, st.maximized, !st.inactive, [Act::Minimize, Act::Maximize, Act::Close]);
 
     let (nav_w, compact) = chrome::nav_width(area.w);
     nav(ui, rest.cut_left(nav_w), compact);
 
-    let mut page = rect(rest.x + 20.0, rest.y + 8.0, (rest.w - 40.0).max(0.0), (rest.h - 24.0).max(0.0));
+    let room = rect(rest.x + 20.0, rest.y + 8.0, (rest.w - 40.0).max(0.0), (rest.h - 24.0).max(0.0));
+    let column = (room.w - SCROLL_PAD).clamp(0.0, COLUMN);
+    let mut page = rect(room.x + ((room.w - column) / 2.0).floor().max(0.0), room.y, (column + SCROLL_PAD).min(room.w), room.h);
     search_field(ui, page.cut_top(SEARCH));
     page.cut_top(12.0);
     let heading = if st.query.trim().is_empty() { st.page.names()[usize::from(!ui.st.vi())] } else { ui.t("Kết quả tìm kiếm", "Search results") };
-    ui.text(heading, page.cut_top(36.0), 24.0, 600, ui.pal.text, Align::Left);
+    ui.text(heading, page.cut_top(36.0), 22.0, 600, ui.pal.text, Align::Left);
     page.cut_top(8.0);
-    let layout = content(ui, page, blocks);
+    // The bar for scrolling stays at the edge of the window, not of the column.
+    let layout = content(ui, page, blocks, room.right() + 8.0);
 
     if let Some(note) = st.note.as_deref() {
         chrome::note(ui, note);
@@ -54,18 +58,18 @@ pub fn draw(ui: &mut Ui, blocks: &[Block]) -> Layout {
 
 fn nav(ui: &mut Ui, col: Rect, compact: bool) {
     let mut nav = col.inset(12.0, 12.0);
-    let footer = nav.cut_bottom(40.0);
+    let footer = nav.cut_bottom(34.0);
     for (i, page) in Page::ALL.into_iter().enumerate() {
         if i > 0 {
-            nav.cut_top(4.0);
+            nav.cut_top(2.0);
         }
         // A low window has no room for all of them; Ctrl+1 to 7 and the search still reach every page.
-        if nav.h < 36.0 {
+        if nav.h < 34.0 {
             break;
         }
         let label = page.names()[usize::from(!ui.st.vi())];
         let active = ui.st.page == page && ui.st.query.trim().is_empty();
-        nav_entry(ui, nav.cut_top(36.0), page.icon(), label, Act::Page(page), active, compact);
+        nav_entry(ui, nav.cut_top(34.0), page.icon(), label, Act::Page(page), active, compact);
     }
     let label = ui.t("English", "Tiếng Việt");
     nav_footer(ui, footer, '\u{E774}', label, Act::Language, compact);
@@ -75,7 +79,11 @@ fn search_field(ui: &mut Ui, r: Rect) {
     let st = ui.st;
     let r = rect(r.x, r.y, r.w.min(460.0), r.h);
     ui.p.fill(r, SMALL, ui.pal.well);
-    ui.p.stroke(r, SMALL, 1.0, if st.typing { ui.pal.accent } else { ui.pal.line });
+    if st.typing {
+        ui.p.stroke(r, SMALL, 1.5, ui.pal.accent);
+    } else if st.look.contrast {
+        ui.p.stroke(r, SMALL, 1.0, ui.pal.line);
+    }
     ui.glow(r, SMALL, &Act::Search);
     let name = ui.t("Tìm cài đặt", "Find a setting");
     ui.spot_as(r, SMALL, Act::Search, name, Role::Edit);
@@ -91,7 +99,7 @@ fn search_field(ui: &mut Ui, r: Rect) {
         ui.spot(clear, 6.0, Act::ClearSearch, clear_name);
     }
     inner.cut_right(4.0);
-    let (text, color) = if st.query.is_empty() { (ui.t("Tìm cài đặt (Ctrl+F)", "Find a setting (Ctrl+F)"), ui.pal.faint) } else { (st.query.as_str(), ui.pal.text) };
+    let (text, color) = if st.query.is_empty() { (ui.t("Tìm cài đặt (Ctrl+F)", "Find a setting (Ctrl+F)"), ui.pal.dim) } else { (st.query.as_str(), ui.pal.text) };
     ui.text(text, inner, 13.0, 400, color, Align::Left);
     if st.typing {
         let w = if st.query.is_empty() { 0.0 } else { ui.p.measure(&st.query, 13.0, 400) };
@@ -105,7 +113,7 @@ fn control_size(ui: &Ui, c: &Control, room: f32) -> f32 {
     match c {
         Control::None | Control::Radio { .. } => 0.0,
         Control::Value(v) => (ui.p.measure(v, 13.0, 400).ceil() + 2.0).min(room * 0.6),
-        Control::Button(b) => ui.button_width(&b.label, false).max(88.0),
+        Control::Button(b) => ui.button_width(&b.label, false).max(72.0),
         Control::Switch { .. } => 90.0,
         Control::Segments(c) => c.iter().map(|c| ui.button_width(&c.label, false)).sum::<f32>() + 4.0 * c.len().saturating_sub(1) as f32,
         Control::Slider { .. } => (room * 0.55).clamp(200.0, 320.0),
@@ -117,30 +125,46 @@ fn control_size(ui: &Ui, c: &Control, room: f32) -> f32 {
 fn height(ui: &Ui, b: &Block, w: f32) -> f32 {
     match b {
         Block::Heading(_) => HEADING,
-        Block::Note(s) => ui.p.height(s, 12.0, 400, w - 8.0).ceil() + 8.0,
+        Block::Note(s) => ui.p.height(s, 12.0, 400, w - 2.0 * PAD).ceil() + 4.0,
         Block::Row(r) => {
-            let lead = if matches!(r.control, Control::Radio { .. }) { 28.0 } else { 0.0 };
+            let lead = if matches!(r.control, Control::Radio { .. }) { 26.0 } else { 0.0 };
             let text_w = (w - 2.0 * PAD - lead - control_size(ui, &r.control, w) - 16.0).max(80.0);
-            let title = ui.p.height(&r.title, 14.0, 600, text_w).ceil();
-            let sub = if r.sub.is_empty() { 0.0 } else { ui.p.height(&r.sub, 12.0, 400, text_w).ceil() + 2.0 };
-            (title + sub + 24.0).max(52.0)
+            let title = ui.p.height(&r.title, 13.0, 500, text_w).ceil();
+            if r.sub.is_empty() {
+                (title + 28.0).max(48.0)
+            } else {
+                (title + ui.p.height(&r.sub, 12.0, 400, text_w).ceil() + 2.0 + 22.0).max(60.0)
+            }
         }
     }
 }
 
-fn content(ui: &mut Ui, port: Rect, blocks: &[Block]) -> Layout {
+fn content(ui: &mut Ui, port: Rect, blocks: &[Block], edge: f32) -> Layout {
     let w = (port.w - SCROLL_PAD).max(0.0);
     let mut layout = Layout::default();
     let mut y = 0.0;
-    for b in blocks {
+    for (i, b) in blocks.iter().enumerate() {
+        y += page::gap(i.checked_sub(1).map(|i| &blocks[i]), b);
         let h = height(ui, b, w);
         layout.places.push((y, h));
-        y += h + GAP;
+        y += h;
     }
     ui.port = port;
-    ui.tall = (y - GAP).max(0.0);
+    ui.tall = y;
     let scroll = ui.st.scroll;
     ui.clip(port);
+    // The rows of a section lie in one box, with hairlines between them.
+    for run in page::boxes(blocks) {
+        let (top, (at, h)) = (layout.places[run.start].0, layout.places[run.end - 1]);
+        let all = rect(port.x, port.y + top - scroll, w, at + h - top);
+        if all.bottom() < port.y || all.y > port.bottom() {
+            continue;
+        }
+        ui.card(all);
+        for &(at, _) in &layout.places[run.start + 1..run.end] {
+            ui.hairline(port.x + PAD, port.y + at - scroll, (w - PAD).max(0.0));
+        }
+    }
     for (i, (b, &(at, h))) in blocks.iter().zip(&layout.places).enumerate() {
         let r = rect(port.x, port.y + at - scroll, w, h);
         if r.bottom() < port.y || r.y > port.bottom() {
@@ -148,67 +172,67 @@ fn content(ui: &mut Ui, port: Rect, blocks: &[Block]) -> Layout {
         }
         match b {
             Block::Heading(s) => {
-                let mut at = rect(r.x + 4.0, r.y, r.w - 8.0, r.h);
-                at.cut_top(10.0);
-                ui.text(s, at, 13.0, 600, ui.pal.text, Align::Left);
+                let mut at = rect(r.x + PAD, r.y, r.w - 2.0 * PAD, r.h);
+                at.cut_bottom(6.0);
+                ui.text(s, at, 12.0, 500, ui.pal.dim, Align::Left);
                 ui.spot_as(r, 6.0, Act::Read(i), s, Role::Text);
             }
             Block::Note(s) => {
-                ui.paragraph(s, r.inset(4.0, 4.0), 12.0, ui.pal.dim);
+                ui.paragraph(s, r.inset(PAD, 2.0), 12.0, ui.pal.dim);
                 ui.spot_as(r, 6.0, Act::Read(i), s, Role::Text);
             }
             Block::Row(row) => draw_row(ui, r, i, row),
         }
     }
     ui.unclip();
-    ui.scrollbar(port, ui.tall, scroll);
+    ui.scrollbar(rect(port.x, port.y, edge - port.x, port.h), ui.tall, scroll);
     layout
 }
 
 fn draw_row(ui: &mut Ui, card: Rect, index: usize, row: &Row) {
-    ui.card(card);
     if row.key.is_some() && ui.st.found == row.key {
-        ui.p.stroke(card, RADIUS, 1.5, ui.pal.accent);
+        ui.p.stroke(card.inset(2.0, 2.0), SMALL + 2.0, 1.5, ui.pal.accent);
     }
-    let mut inner = card.inset(PAD, 12.0);
     let said = if row.sub.is_empty() { row.title.clone() } else { format!("{}. {}", row.title, row.sub) };
 
-    // The whole card is the control of these two; of the others it is only read.
+    // The whole row is the control of these two; of the others it is only read.
+    let under = card.inset(4.0, 4.0);
     match &row.control {
         Control::Link(act) => {
-            ui.glow(card, RADIUS, act);
-            ui.spot(card, RADIUS, act.clone(), &said);
+            ui.glow(under, SMALL, act);
+            ui.spot(card, SMALL, act.clone(), &said);
         }
         Control::Radio { chosen, act } => {
-            ui.glow(card, RADIUS, act);
-            ui.spot_as(card, RADIUS, act.clone(), &said, Role::Choice(*chosen));
+            ui.glow(under, SMALL, act);
+            ui.spot_as(card, SMALL, act.clone(), &said, Role::Choice(*chosen));
         }
-        Control::Value(v) => ui.spot_as(card, RADIUS, Act::Read(index), &format!("{said}: {v}"), Role::Text),
-        _ => ui.spot_as(card, RADIUS, Act::Read(index), &said, Role::Text),
+        Control::Value(v) => ui.spot_as(card, SMALL, Act::Read(index), &format!("{said}: {v}"), Role::Text),
+        _ => ui.spot_as(card, SMALL, Act::Read(index), &said, Role::Text),
     }
 
+    let mut inner = card.inset(PAD, 8.0);
     if let Control::Radio { chosen, .. } = &row.control {
         let dot = inner.cut_left(18.0);
-        ui.p.circle(dot.x + 8.0, card.cy(), 8.0, if *chosen { ui.pal.accent } else { ui.pal.track });
+        ui.p.circle(dot.x + 8.0, card.cy(), 7.0, if *chosen { ui.pal.accent } else { ui.pal.track });
         if *chosen {
-            ui.p.circle(dot.x + 8.0, card.cy(), 3.5, ui.pal.on_accent);
+            ui.p.circle(dot.x + 8.0, card.cy(), 3.0, ui.pal.on_accent);
         }
-        inner.cut_left(10.0);
+        inner.cut_left(8.0);
     }
     let width = control_size(ui, &row.control, card.w);
     let side = inner.cut_right(width);
     inner.cut_right(16.0);
 
-    let title_h = ui.p.height(&row.title, 14.0, 600, inner.w.max(80.0)).ceil();
+    let title_h = ui.p.height(&row.title, 13.0, 500, inner.w.max(80.0)).ceil();
     let sub_h = if row.sub.is_empty() { 0.0 } else { ui.p.height(&row.sub, 12.0, 400, inner.w.max(80.0)).ceil() + 2.0 };
     let mut text = rect(inner.x, card.cy() - (title_h + sub_h) / 2.0, inner.w, title_h + sub_h);
-    ui.p.text(&row.title, text.cut_top(title_h), style(14.0, 600, ui.pal.text));
+    ui.p.text(&row.title, text.cut_top(title_h), style(13.0, 500, ui.pal.text));
     if !row.sub.is_empty() {
         text.cut_top(2.0);
         ui.paragraph(&row.sub, text, 12.0, ui.pal.dim);
     }
 
-    let middle = rect(side.x, card.cy() - 16.0, side.w, 32.0);
+    let middle = rect(side.x, card.cy() - 15.0, side.w, 30.0);
     match &row.control {
         Control::None | Control::Radio { .. } => {}
         Control::Value(v) => ui.text(v, middle, 13.0, 400, ui.pal.dim, Align::Right),
@@ -223,7 +247,7 @@ fn draw_row(ui: &mut Ui, card: Rect, index: usize, row: &Row) {
         }
         Control::Switch { on, able, act } => {
             let mut at = middle;
-            let knob = at.cut_right(40.0);
+            let knob = at.cut_right(SWITCH_W);
             ui.switch(knob, *on, *able, act.clone(), &row.title);
             at.cut_right(10.0);
             let state = if *on { ui.t("Bật", "On") } else { ui.t("Tắt", "Off") };
@@ -243,8 +267,7 @@ fn segments(ui: &mut Ui, mut r: Rect, title: &str, choices: &[Choice]) {
         let w = ui.button_width(&c.label, false);
         let at = r.cut_left(w);
         r.cut_left(4.0);
-        let strong = c.chosen.then_some(ui.pal.accent);
-        ui.button(at, None, &c.label, c.act.clone(), strong, true);
+        ui.toggle(at, None, &c.label, c.act.clone(), c.chosen, true);
         if let Some(s) = ui.spots.last_mut() {
             s.name = format!("{title}: {}", c.label);
             s.role = Role::Choice(c.chosen);
@@ -253,8 +276,8 @@ fn segments(ui: &mut Ui, mut r: Rect, title: &str, choices: &[Choice]) {
 }
 
 fn slider(ui: &mut Ui, mut r: Rect, title: &str, value: f32, able: bool) {
-    let quieter = r.cut_left(30.0).inset(0.0, 1.0);
-    let louder = r.cut_right(30.0).inset(0.0, 1.0);
+    let quieter = r.cut_left(28.0).inset(0.0, 1.0);
+    let louder = r.cut_right(28.0).inset(0.0, 1.0);
     for (at, glyph, step, name) in [(quieter, '\u{E738}', -5, ui.t("Nhỏ hơn", "Quieter")), (louder, '\u{E710}', 5, ui.t("To hơn", "Louder"))] {
         ui.p.fill(at, SMALL, ui.pal.track);
         ui.p.icon(glyph, at, 11.0, if able { ui.pal.text } else { ui.pal.faint });
@@ -269,7 +292,7 @@ fn slider(ui: &mut Ui, mut r: Rect, title: &str, value: f32, able: bool) {
     ui.p.fill(bar, 2.0, ui.pal.track);
     if able {
         ui.p.fill(rect(bar.x, bar.y, bar.w * value, bar.h), 2.0, ui.pal.accent);
-        ui.p.circle(line.x + line.w * value, line.cy(), 8.0, ui.pal.accent);
+        ui.p.circle(line.x + line.w * value, line.cy(), 7.0, ui.pal.accent);
         // The spot is exactly the line, so that a point on it gives the value.
         let name = format!("{title} {}%", (value * 100.0).round());
         ui.spot_as(line, 8.0, Act::Volume, &name, Role::Slider);

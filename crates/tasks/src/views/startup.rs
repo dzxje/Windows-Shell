@@ -1,18 +1,16 @@
 //! Startup apps page: scrollable list with toggles and administrator hints.
 use crate::state::Act;
-use crate::ui::Ui;
+use crate::ui::{Ui, SWITCH_W};
 use smooth_compose::Align;
 use smooth_shapes::{rect, Rect};
 
 const TITLE_H: f32 = 44.0;
-const ROW_H: f32 = 56.0;
-const ROW_GAP: f32 = 6.0;
-const STEP: f32 = ROW_H + ROW_GAP;
+const ROW_H: f32 = 52.0;
 const ICON_DOC: char = '\u{E7C3}';
 
 pub fn draw(ui: &mut Ui, mut r: Rect) {
     let title = r.cut_top(TITLE_H);
-    ui.text(ui.t("Khởi động cùng Windows", "Startup apps"), title, 24.0, 600, ui.pal.text, Align::Left);
+    ui.text(ui.t("Khởi động cùng Windows", "Startup apps"), title, 22.0, 600, ui.pal.text, Align::Left);
 
     let note = ui.t("Tắt ở đây giống như trong Task Manager của Windows, và luôn bật lại được.", "Switching off works as in the Task Manager of Windows and can always be undone.");
     let note_h = ui.p.height(note, 12.0, 400, r.w).ceil().max(18.0);
@@ -34,16 +32,18 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
 
     let port = r;
     ui.port = port;
-    ui.tall = count as f32 * STEP - ROW_GAP;
+    ui.tall = count as f32 * ROW_H;
 
     let scroll = ui.st.scroll;
     let scrolls = ui.tall > port.h;
     let row_w = if scrolls { (port.w - 10.0).max(0.0) } else { port.w };
-    let first = (scroll / STEP).floor().max(0.0) as usize;
-    let last = ((scroll + port.h) / STEP).ceil().max(0.0) as usize;
+    let first = (scroll / ROW_H).floor().max(0.0) as usize;
+    let last = ((scroll + port.h) / ROW_H).ceil().max(0.0) as usize;
     let end = last.min(count);
 
     ui.clip(port);
+    // One box for all of them, with hairlines between.
+    ui.card(rect(port.x, port.y - scroll, row_w, ui.tall));
     for i in first..end {
         let Some((title, sub, path, enabled, needs_admin, icon)) = ui.st.startup.as_ref().and_then(|l| l.get(i)).map(|s| {
             let sub = if s.publisher.is_empty() { s.key.clone() } else { s.publisher.clone() };
@@ -53,9 +53,11 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
             continue;
         };
 
-        let y = port.y + i as f32 * STEP - scroll;
+        let y = port.y + i as f32 * ROW_H - scroll;
         let card = rect(port.x, y, row_w, ROW_H);
-        ui.card(card);
+        if i > 0 {
+            ui.hairline(card.x + 52.0, y, (card.w - 68.0).max(0.0));
+        }
 
         let mut inner = card.inset(16.0, 8.0);
         let icon_slot = inner.cut_left(24.0);
@@ -74,7 +76,7 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
         }
 
         let able = !needs_admin || ui.st.elevated;
-        let sw_r = inner.cut_right(40.0);
+        let sw_r = inner.cut_right(SWITCH_W);
         ui.switch(sw_r, enabled, able, Act::Startup(i), &title);
         inner.cut_right(10.0);
 
@@ -88,12 +90,12 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
             let admin_label = ui.t("Cần quyền quản trị", "Needs administrator");
             let admin_w = ui.p.measure(admin_label, 12.0, 400).ceil().min((inner.w * 0.55).max(0.0));
             let admin_r = inner.cut_right(admin_w);
-            ui.text(admin_label, admin_r, 12.0, 400, ui.pal.faint, Align::Right);
+            ui.text(admin_label, admin_r, 12.0, 400, ui.pal.dim, Align::Right);
         }
 
         inner.cut_right(12.0);
         let title_r = inner.cut_top(20.0);
-        ui.text(&title, title_r, 13.0, 600, ui.pal.text, Align::Left);
+        ui.text(&title, title_r, 13.0, 500, ui.pal.text, Align::Left);
         ui.text(&sub, inner, 12.0, 400, ui.pal.dim, Align::Left);
     }
     ui.unclip();

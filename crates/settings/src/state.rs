@@ -29,6 +29,8 @@ pub struct State {
     /// A short message at the bottom.
     pub note: Option<String>,
     pub maximized: bool,
+    /// Another window is in front.
+    pub inactive: bool,
 }
 
 impl State {

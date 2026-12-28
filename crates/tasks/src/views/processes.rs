@@ -8,11 +8,11 @@ use tasks_core::model::Kind;
 use tasks_core::text;
 
 const HEAD_H: f32 = 44.0;
-const BAR_H: f32 = 34.0;
+const BAR_H: f32 = 30.0;
 const COL_HEAD_H: f32 = 28.0;
 const COL_TOTAL_H: f32 = 18.0;
-pub const ROW: f32 = 34.0;
-const SECTION_H: f32 = 38.0;
+pub const ROW: f32 = 32.0;
+const SECTION_H: f32 = 36.0;
 const CPU_W: f32 = 84.0;
 const MEM_W: f32 = 96.0;
 const DISK_W: f32 = 96.0;
@@ -43,22 +43,22 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
     draw_actions(ui, r.cut_top(BAR_H));
     r.cut_top(10.0);
     draw_headers(ui, r.cut_top(COL_HEAD_H + COL_TOTAL_H), show_disk);
-    ui.p.fill(rect(r.x, r.y + 2.0, r.w, 1.0), 0.0, ui.pal.line);
+    ui.hairline(r.x, r.y + 2.0, r.w);
     r.cut_top(6.0);
     draw_list(ui, r, show_disk);
 }
 
 fn draw_head(ui: &mut Ui, mut head: Rect) {
     let title = ui.t("Tiến trình", "Processes");
-    let title_w = ui.p.measure(title, 24.0, 600).ceil() + 1.0;
+    let title_w = ui.p.measure(title, 22.0, 600).ceil() + 1.0;
     let search_w = (head.w - title_w - 16.0).clamp(0.0, 280.0);
     let title_r = head.cut_left(title_w.min(head.w));
-    ui.text(title, title_r, 24.0, 600, ui.pal.text, Align::Left);
+    ui.text(title, title_r, 22.0, 600, ui.pal.text, Align::Left);
 
     if search_w < 80.0 {
         return;
     }
-    let search_r = rect(head.right() - search_w, head.cy() - 17.0, search_w, 34.0);
+    let search_r = rect(head.right() - search_w, head.cy() - 15.0, search_w, 30.0);
     ui.p.fill(search_r, ui::SMALL, ui.pal.well);
     if ui.st.typing {
         ui.p.stroke(search_r, ui::SMALL, 1.5, ui.pal.accent);
@@ -91,7 +91,7 @@ fn draw_head(ui: &mut Ui, mut head: Rect) {
     let text_w = (inner.w - caret_pad).max(0.0);
     let text_r = rect(inner.x, inner.y, text_w, inner.h);
     let caret_x = if query.is_empty() {
-        ui.text(placeholder, text_r, 13.0, 400, ui.pal.faint, Align::Left);
+        ui.text(placeholder, text_r, 13.0, 400, ui.pal.dim, Align::Left);
         text_r.x
     } else {
         let qw = ui.p.measure(query, 13.0, 400);
@@ -125,18 +125,15 @@ fn draw_actions(ui: &mut Ui, mut bar: Rect) {
     let reveal_label = ui.t("Mở vị trí", "Open location");
     let flat_label = ui.t("Phẳng", "Flat list");
 
-    let left = [
-        (Some('\u{E711}'), end_label, Act::End, None, can_end),
-        (Some('\u{E8BE}'), eff_label, Act::Efficiency, is_eff.then_some(ui.pal.accent), can_eff),
-        (Some('\u{E838}'), reveal_label, Act::Reveal, None, can_reveal),
-    ];
-    for (icon, label, act, strong, able) in left {
+    let left =
+        [(Some('\u{E711}'), end_label, Act::End, false, can_end), (Some('\u{E8BE}'), eff_label, Act::Efficiency, is_eff, can_eff), (Some('\u{E838}'), reveal_label, Act::Reveal, false, can_reveal)];
+    for (icon, label, act, on, able) in left {
         let w = ui.button_width(label, icon.is_some());
         if w > bar.w {
             break;
         }
         let r = bar.cut_left(w);
-        ui.button(r, icon, label, act, strong, able);
+        ui.toggle(r, icon, label, act, on, able);
         bar.cut_left(8.0);
     }
 
@@ -144,7 +141,7 @@ fn draw_actions(ui: &mut Ui, mut bar: Rect) {
     let flat_w = ui.button_width(flat_label, flat_icon.is_some());
     if bar.w >= flat_w {
         let flat_r = bar.cut_right(flat_w);
-        ui.button(flat_r, flat_icon, flat_label, Act::Flat, st.view.flat.then_some(ui.pal.accent), true);
+        ui.toggle(flat_r, flat_icon, flat_label, Act::Flat, st.view.flat, true);
     }
 }
 
@@ -180,7 +177,7 @@ fn draw_sort_head(ui: &mut Ui, mut r: Rect, sort: Sort, label: &str, total: Opti
 
     let top = r.cut_top(COL_HEAD_H);
     let ink = if active { ui.pal.text } else { ui.pal.dim };
-    let weight = if active { 600 } else { 400 };
+    let weight = if active { 500 } else { 400 };
     let arrow = if ui.st.view.ascending { '\u{E70E}' } else { '\u{E70D}' };
 
     let inner = top.inset(8.0, 0.0);
@@ -221,7 +218,7 @@ fn section_count(rows: &[Row], idx: usize) -> usize {
 }
 
 fn heat_alpha(frac: f32) -> Option<f32> {
-    (frac >= 0.02).then(|| frac.clamp(0.0, 1.0) * 0.28)
+    (frac >= 0.02).then(|| frac.clamp(0.0, 1.0) * 0.22)
 }
 
 fn draw_list(ui: &mut Ui, port: Rect, show_disk: bool) {
@@ -271,9 +268,9 @@ fn draw_section(ui: &Ui, r: Rect, kind: Kind, count: usize) {
         Kind::Background => ui.t("Chạy nền", "Background"),
         Kind::Windows => ui.t("Windows", "Windows"),
     };
-    let mut inner = rect(r.x + 8.0, r.y + 8.0, (r.w - SCROLL_PAD - 16.0).max(0.0), r.h - 10.0);
-    let lw = (ui.p.measure(label, 13.0, 600).ceil() + 1.0).min(inner.w);
-    ui.text(label, inner.cut_left(lw), 13.0, 600, ui.pal.text, Align::Left);
+    let mut inner = rect(r.x + 8.0, r.y + 10.0, (r.w - SCROLL_PAD - 16.0).max(0.0), r.h - 12.0);
+    let lw = (ui.p.measure(label, 12.0, 500).ceil() + 1.0).min(inner.w);
+    ui.text(label, inner.cut_left(lw), 12.0, 500, ui.pal.dim, Align::Left);
     inner.cut_left(8.0);
     if inner.w > 8.0 {
         let num = text::count(count as u64, ui.st.lang);
@@ -289,13 +286,8 @@ fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool) {
     let act = row_key.map(Act::Row);
 
     if selected {
-        ui.p.fill(bg, ui::SMALL, ui.pal.raised);
-        if st.look.contrast {
-            ui.p.stroke(bg, ui::SMALL, 1.0, ui.pal.line);
-        }
-        ui.p.fill(rect(bg.x, bg.cy() - 8.0, 3.0, 16.0), 1.5, ui.pal.accent);
-    }
-    if let Some(a) = &act {
+        ui.chosen(bg, ui::SMALL);
+    } else if let Some(a) = &act {
         ui.glow(bg, ui::SMALL, a);
     }
     if let Some(a) = act {
@@ -389,7 +381,7 @@ fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
 
 fn draw_num_cell(ui: &Ui, r: Rect, value: &str, zero: bool, frac: f32) {
     if let Some(alpha) = heat_alpha(frac) {
-        ui.p.fill(r.inset(2.0, 1.0), 6.0, ui.pal.accent.alpha(alpha));
+        ui.p.fill(r.inset(2.0, 2.0), 6.0, ui.pal.accent.alpha(alpha));
     }
     let ink = if zero { ui.pal.faint } else { ui.pal.text };
     ui.text(value, r.inset(8.0, 0.0), 13.0, 400, ink, Align::Right);

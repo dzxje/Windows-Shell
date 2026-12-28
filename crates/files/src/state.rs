@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use window::lights::Light;
 
 /// What a click or a key asks for.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -74,6 +75,18 @@ pub enum Act {
     JobPause(u64),
     JobCancel(u64),
     RenameField,
+}
+
+impl Act {
+    /// The round button of the window this is, if it is one.
+    pub fn light(&self) -> Option<Light> {
+        match self {
+            Act::CloseWindow => Some(Light::Close),
+            Act::Minimise => Some(Light::Minimise),
+            Act::Maximise => Some(Light::Zoom),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,6 +292,11 @@ pub struct State {
     /// The window's size in DIPs.
     pub size: (f32, f32),
     pub maximised: bool,
+    /// Another window is in front.
+    pub inactive: bool,
+    /// The pointer is over the window's buttons, and which of them is held down.
+    pub lights_over: bool,
+    pub light_down: Option<Light>,
     pub field: Option<Field>,
     pub path: TextBox,
     pub rename: Option<Rename>,
@@ -306,6 +324,9 @@ impl State {
             pal: Palette::new(look.dark, look.accent, 0.92),
             size: (1180.0, 720.0),
             maximised: false,
+            inactive: false,
+            lights_over: false,
+            light_down: None,
             field: None,
             path: TextBox::default(),
             rename: None,

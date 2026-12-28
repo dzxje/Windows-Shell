@@ -65,7 +65,7 @@ pub fn columns(width: f32, date: bool, kind: bool) -> Columns {
     Columns { name: (PAD, (right - PAD).max(0.0)), date: date_at, kind: kind_at, size }
 }
 
-pub const ROW: f32 = 32.0;
+pub const ROW: f32 = 34.0;
 pub const DRIVE_ROW: f32 = 56.0;
 pub const HEADER: f32 = 30.0;
 pub const TILE_H: f32 = 140.0;
@@ -190,6 +190,10 @@ impl Flow {
         let Line::Items { first, .. } = self.lines[l] else { return None };
         let x = self.x0 + (item - first) as f32 * (self.cell_w + TILE_GAP);
         Some(rect(x, self.tops[l], self.cell_w, self.cell_h))
+    }
+    /// Whether item `b` lies right under item `a`, so that their fills can run together.
+    pub fn touches(&self, a: usize, b: usize) -> bool {
+        self.cell(a).zip(self.cell(b)).is_some_and(|(a, b)| a.x == b.x && a.bottom() == b.y)
     }
     pub fn hit(&self, x: f32, y: f32) -> Option<usize> {
         if y < 0.0 {
@@ -340,6 +344,16 @@ mod tests {
         assert_eq!(f.neighbour(Some(1), Dir::Down, 5, 300.0), 2);
         assert_eq!(f.neighbour(Some(0), Dir::Up, 5, 300.0), 0);
         assert_eq!(f.neighbour(None, Dir::End, 5, 300.0), 4);
+    }
+    #[test]
+    fn rows_touch_within_a_group_only() {
+        let f = Flow::list(5, &[0..2, 2..5], 400.0, ROW);
+        assert!(f.touches(0, 1) && f.touches(2, 3) && f.touches(3, 4));
+        assert!(!f.touches(1, 2), "a heading is between them");
+        assert!(!f.touches(4, 5) && !f.touches(1, 0));
+        let far = Flow::list(100_000, &[], 800.0, ROW);
+        assert!(far.touches(99_998, 99_999));
+        assert!(!Flow::grid(4, &[], 620.0).touches(0, 1));
     }
     #[test]
     fn a_grid_moves_in_two_directions() {

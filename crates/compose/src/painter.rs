@@ -281,6 +281,26 @@ impl<'a> Painter<'a> {
             Some(g)
         }
     }
+    /// A straight stroke with round ends.
+    pub fn line(&self, from: (f32, f32), to: (f32, f32), width: f32, col: Color) {
+        if let Some(b) = self.brush(col) {
+            unsafe { self.dc.DrawLine(v2(from.0, from.1), v2(to.0, to.1), &b, width, &self.gfx.shared.round) }
+        }
+    }
+    /// A filled shape with straight sides.
+    pub fn polygon(&self, points: &[(f32, f32)], col: Color) {
+        let Some((first, rest)) = points.split_first() else { return };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(first.0, first.1), D2D1_FIGURE_BEGIN_FILLED);
+            for p in rest {
+                s.AddLine(v2(p.0, p.1));
+            }
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
     /// An arc from twelve o'clock, clockwise; `from` and `to` in 0..=1.
     #[allow(clippy::too_many_arguments)]
     pub fn arc(&self, x: f32, y: f32, radius: f32, width: f32, from: f32, to: f32, col: Color) {

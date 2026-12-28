@@ -162,8 +162,13 @@ impl Program for App {
                 }
             }
             // Back from somewhere else, where things may have been changed.
-            Ev::Active(true) => self.order(Order::Read),
-            Ev::Active(false) => {}
+            Ev::Active(on) => {
+                self.st.inactive = !on;
+                self.dirty = true;
+                if on {
+                    self.order(Order::Read);
+                }
+            }
             Ev::Display => self.dirty = true,
             Ev::Invoke(a) => {
                 // Only what is on the screen now.
@@ -435,7 +440,7 @@ impl App {
                 all.extend(r.acts());
             }
         }
-        all.extend([Act::Minimize, Act::Maximize, Act::Close]);
+        all.extend([Act::Close, Act::Minimize, Act::Maximize]);
         all
     }
 

@@ -9,8 +9,8 @@ use tasks_core::text;
 
 const TITLE_H: f32 = 44.0;
 const GAP: f32 = 12.0;
-const CARD_H: f32 = 64.0;
-const CARD_GAP: f32 = 8.0;
+const CARD_H: f32 = 60.0;
+const CARD_GAP: f32 = 2.0;
 const HEADER_H: f32 = 30.0;
 const CHART_MIN: f32 = 120.0;
 const BARS_MIN_H: f32 = 90.0;
@@ -42,7 +42,7 @@ struct Legend<'a> {
 
 pub fn draw(ui: &mut Ui, mut r: Rect) {
     let title = r.cut_top(TITLE_H);
-    ui.text(ui.t("Hiệu năng", "Performance"), title, 24.0, 600, ui.pal.text, Align::Left);
+    ui.text(ui.t("Hiệu năng", "Performance"), title, 22.0, 600, ui.pal.text, Align::Left);
     r.cut_top(4.0);
 
     let list_w = if r.w < 620.0 { 150.0 } else { 200.0 };
@@ -102,17 +102,14 @@ fn draw_list(ui: &mut Ui, mut area: Rect, chosen: &Metric) {
         let card = area.cut_top(CARD_H);
         let selected = *chosen == metric;
         let act = Act::Metric(metric);
-        ui.p.fill(card, RADIUS, if selected { ui.pal.raised } else { ui.pal.card });
-        if ui.st.look.contrast {
-            ui.p.stroke(card, RADIUS, 1.0, ui.pal.line);
-        }
-        ui.glow(card, RADIUS, &act);
+        // No box around the ones that are not chosen.
         if selected {
-            // Mark selection with an accent bar as well as surface contrast.
-            ui.p.fill(rect(card.x, card.y + 16.0, 3.0, card.h - 32.0), 1.5, ui.pal.accent);
+            ui.chosen(card, RADIUS);
+        } else {
+            ui.glow(card, RADIUS, &act);
         }
 
-        let mut inner = card.inset(12.0, 10.0);
+        let mut inner = card.inset(12.0, 9.0);
         let spark = inner.cut_right(56.0);
         let spark = rect(spark.x, spark.cy() - 14.0, 56.0, 28.0);
         inner.cut_right(8.0);
@@ -123,7 +120,7 @@ fn draw_list(ui: &mut Ui, mut area: Rect, chosen: &Metric) {
         }
 
         let name_r = inner.cut_top(22.0);
-        ui.text(&name, name_r, 13.0, 600, ui.pal.text, Align::Left);
+        ui.text(&name, name_r, 13.0, 500, ui.pal.text, Align::Left);
         ui.text(&value, inner, 12.0, 400, ui.pal.dim, Align::Left);
         ui.spot_as(card, RADIUS, act, &name, crate::ui::Role::Item(selected));
     }
@@ -151,7 +148,7 @@ fn draw_detail(ui: &Ui, mut r: Rect, chosen: &Metric) {
         head.cut_right(12.0);
         ui.text(&subtitle, sub_r, 13.0, 400, ui.pal.dim, Align::Right);
     }
-    ui.text(&title, head, 18.0, 600, ui.pal.text, Align::Left);
+    ui.text(&title, head, 17.0, 500, ui.pal.text, Align::Left);
     r.cut_top(8.0);
 
     let facts = build_facts(ui, chosen);
@@ -239,7 +236,7 @@ fn draw_chart_card(ui: &Ui, card: Rect, series: &[Series], legend: &[Legend], to
         if let Some(label) = top_label {
             let w = ui.p.measure(label, 11.0, 400).min(top.w * 0.5);
             let lr = top.cut_right(w);
-            ui.text(label, lr, 11.0, 400, ui.pal.faint, Align::Right);
+            ui.text(label, lr, 11.0, 400, ui.pal.dim, Align::Right);
         }
         for item in legend {
             let w = ui.p.measure(item.label, 11.0, 400) + 16.0;
@@ -257,7 +254,7 @@ fn draw_chart_card(ui: &Ui, card: Rect, series: &[Series], legend: &[Legend], to
 
     for i in 1..=3 {
         let y = inner.y + inner.h * (i as f32 / 4.0);
-        ui.p.fill(rect(inner.x, y, inner.w, 1.0), 0.0, ui.pal.line);
+        ui.hairline(inner.x, y, inner.w);
     }
 
     if inner.w > 1.0 && inner.h > 1.0 {
@@ -268,8 +265,8 @@ fn draw_chart_card(ui: &Ui, card: Rect, series: &[Series], legend: &[Legend], to
 
     let left_w = foot.w * 0.5;
     let left_r = foot.cut_left(left_w);
-    ui.text(ui.t("60 giây", "60 seconds"), left_r, 11.0, 400, ui.pal.faint, Align::Left);
-    ui.text(ui.t("Bây giờ", "Now"), foot, 11.0, 400, ui.pal.faint, Align::Right);
+    ui.text(ui.t("60 giây", "60 seconds"), left_r, 11.0, 400, ui.pal.dim, Align::Left);
+    ui.text(ui.t("Bây giờ", "Now"), foot, 11.0, 400, ui.pal.dim, Align::Right);
 }
 
 fn build_facts(ui: &Ui, chosen: &Metric) -> Vec<Fact> {
@@ -315,7 +312,7 @@ fn draw_facts(ui: &Ui, mut r: Rect, facts: &[Fact], cols: usize) {
         for (fact, mut cell) in chunk.iter().zip(cells) {
             let lbl = cell.cut_top(16.0);
             ui.text(fact.label, lbl, 12.0, 400, ui.pal.dim, Align::Left);
-            ui.text(&fact.value, cell, 16.0, 600, ui.pal.text, Align::Left);
+            ui.text(&fact.value, cell, 16.0, 500, ui.pal.text, Align::Left);
         }
     }
 }
@@ -324,7 +321,7 @@ fn draw_cores(ui: &Ui, card: Rect, cores: &[f32]) {
     ui.card(card);
     let mut inner = card.inset(16.0, 12.0);
     let head = inner.cut_top(18.0);
-    ui.text(ui.t("Từng nhân", "Per processor"), head, 13.0, 600, ui.pal.text, Align::Left);
+    ui.text(ui.t("Từng nhân", "Per processor"), head, 13.0, 500, ui.pal.text, Align::Left);
     inner.cut_top(8.0);
 
     if cores.is_empty() || inner.h <= 2.0 {

@@ -60,6 +60,7 @@ dependencies = [
  "smooth-motion",
  "smooth-shapes",
  "takeover",
+ "window",
  "windows",
  "windows-core",
  "windows-numerics",

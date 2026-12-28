@@ -1,11 +1,12 @@
 //! The row of tabs with the window's buttons, and the toolbar under it.
-use super::{icon, selected, Ui};
+use super::{icon, Ui};
 use crate::state::{Act, Field, Role, State};
 use crate::words::w;
+use files_core::layout::TITLE;
 use files_core::path::Place;
 use files_core::tabs::View;
-use smooth_shapes::color::rgb;
 use smooth_shapes::{rect, Rect};
+use window::lights::{self, Light};
 
 /// Where the pieces of the toolbar are.
 pub struct Bar {
@@ -32,53 +33,73 @@ pub fn bar(width: f32, search_w: f32, narrow: bool) -> Bar {
     Bar { crumbs: rect(122.0, Y, (right - 122.0).max(0.0), 36.0), search, views, sort, details }
 }
 
+/// Where the tabs begin, right of the window's buttons.
+const TABS_X: f32 = 88.0;
+/// What is left at the right to take the window by.
+const DRAG: f32 = 44.0;
+/// The middle of the row of tabs.
+const MIDDLE: f32 = TITLE / 2.0 + 5.0;
+
 /// The width of each tab.
 pub fn tab_width(width: f32, tabs: usize) -> f32 {
-    // The window's buttons, the button for a new tab, the margins and a little room to take the window by.
-    let room = width - 12.0 - 12.0 - 114.0 - 6.0 - 34.0 - 44.0;
+    // Where they begin, the button for a new tab with its margin, and the room to take the window by.
+    let room = width - TABS_X - 6.0 - 34.0 - DRAG;
     ((room - 4.0 * (tabs.max(1) - 1) as f32) / tabs.max(1) as f32).clamp(36.0, 178.0)
 }
 
 pub fn paint(ui: &mut Ui, st: &State) {
+    buttons(ui, st);
     tabs(ui, st);
     toolbar(ui, st);
 }
 
+/// Close, minimise and zoom at the left.
+fn buttons(ui: &mut Ui, st: &State) {
+    let words = w(st.lang());
+    let look = lights::Look {
+        over: st.lights_over,
+        active: !st.inactive,
+        contrast: st.look.contrast,
+        down: st.light_down.filter(|_| st.lights_over),
+        maximized: st.maximised,
+        grey: ui.c.track,
+        text: ui.c.text,
+    };
+    lights::draw(ui.p, MIDDLE, &look);
+    for (light, label, act) in [(Light::Close, words.close, Act::CloseWindow), (Light::Minimise, words.minimise, Act::Minimise), (Light::Zoom, words.maximise, Act::Maximise)] {
+        ui.spot(lights::hit_rect(light, MIDDLE), act, label, None);
+    }
+}
+
 fn tabs(ui: &mut Ui, st: &State) {
     let words = w(st.lang());
-    let width = st.size.0;
     let n = st.tabs.len();
-    let tw = tab_width(width, n);
-    let mut x = 12.0;
+    let tw = tab_width(st.size.0, n);
+    let mut x = TABS_X;
     for (i, tab) in st.tabs.all().iter().enumerate() {
         let on = i == st.tabs.active_index();
-        let r = rect(x, 11.0, tw, 34.0);
+        let r = rect(x, MIDDLE - 16.0, tw, 32.0);
         if on {
-            ui.p.fill(r, 17.0, selected(&ui.c));
+            ui.chosen(r, 8.0, st.look.contrast);
         }
         let label = st.title(tab.place());
         let close = tw >= 90.0 || on;
         if tw >= 70.0 {
-            ui.p.circle(r.x + 18.0, r.cy(), 4.0, if on { ui.c.accent } else { ui.c.track });
-            let right = if close { 34.0 } else { 8.0 };
-            ui.text(&label, rect(r.x + 30.0, r.y, tw - 30.0 - right, r.h), 13.0, if on { 600 } else { 400 }, if on { ui.c.text } else { ui.c.dim });
+            ui.p.circle(r.x + 16.0, r.cy(), 3.5, if on { ui.c.accent } else { ui.c.track });
+            let right = if close { 32.0 } else { 8.0 };
+            ui.text(&label, rect(r.x + 28.0, r.y, tw - 28.0 - right, r.h), 13.0, if on { 500 } else { 400 }, if on { ui.c.text } else { ui.c.dim });
         } else {
-            ui.p.circle(r.x + 10.0, r.cy(), 4.0, if on { ui.c.accent } else { ui.c.track });
+            ui.p.circle(r.x + 10.0, r.cy(), 3.5, if on { ui.c.accent } else { ui.c.track });
         }
-        ui.spot(r, Act::TabSelect(i), &label, Some(17.0)).role = Role::Choice(on);
+        ui.spot(r, Act::TabSelect(i), &label, Some(8.0)).role = Role::Choice(on);
         if close {
-            let c = rect(r.right() - 29.0, r.y + 5.0, 24.0, 24.0);
-            ui.icon(icon::CLOSE, c, 9.0, ui.c.dim);
-            ui.spot(c, Act::TabClose(i), &format!("{} {label}", words.close_tab), Some(12.0));
+            let c = rect(r.right() - 28.0, r.y + 4.0, 24.0, 24.0);
+            ui.icon(icon::CLOSE, c, 8.0, ui.c.dim);
+            ui.spot(c, Act::TabClose(i), &format!("{} {label}", words.close_tab), Some(6.0));
         }
         x += tw + 4.0;
     }
-    ui.icon_button(rect(x + 2.0, 11.0, 34.0, 34.0), icon::ADD, 14.0, words.new_tab, Act::NewTab, true);
-
-    let button = |i: f32| rect(width - 12.0 - 34.0 - 40.0 * i, 11.0, 34.0, 34.0);
-    ui.icon_button(button(2.0), icon::MINIMISE, 11.0, words.minimise, Act::Minimise, true);
-    ui.icon_button(button(1.0), if st.maximised { icon::RESTORE } else { icon::MAXIMISE }, 10.0, words.maximise, Act::Maximise, true);
-    ui.icon_button(button(0.0), icon::CLOSE, 11.0, words.close, Act::CloseWindow, true);
+    ui.icon_button(rect(x + 2.0, MIDDLE - 17.0, 34.0, 34.0), icon::ADD, 13.0, words.new_tab, Act::NewTab, true);
 }
 
 fn toolbar(ui: &mut Ui, st: &State) {
@@ -88,7 +109,7 @@ fn toolbar(ui: &mut Ui, st: &State) {
     for (i, (glyph, label, act, on)) in
         [(icon::BACK, words.back, Act::Back, tab.can_back()), (icon::FORWARD, words.forward, Act::Forward, tab.can_forward()), (icon::UP, words.up, Act::Up, tab.can_up())].into_iter().enumerate()
     {
-        ui.icon_button(rect(12.0 + 34.0 * i as f32, 55.0, 34.0, 34.0), glyph, 13.0, label, act, on);
+        ui.icon_button(rect(12.0 + 34.0 * i as f32, 55.0, 34.0, 34.0), glyph, 12.0, label, act, on);
     }
     let b = bar(st.size.0, panes.search_w, panes.narrow);
     crumbs(ui, st, b.crumbs);
@@ -96,39 +117,46 @@ fn toolbar(ui: &mut Ui, st: &State) {
         search(ui, st, r);
     }
     if let Some(r) = b.views {
-        ui.p.fill(r, r.h / 2.0, ui.c.well);
         let grid = st.view() == View::Grid;
         for (i, (glyph, label, view)) in [(icon::LIST, words.list, View::List), (icon::GRID, words.grid, View::Grid)].into_iter().enumerate() {
             let cell = rect(r.x + 2.0 + 34.0 * i as f32, r.y + 2.0, 34.0, 32.0);
             let on = grid == (view == View::Grid);
             if on {
-                ui.p.fill(cell, 16.0, selected(&ui.c));
+                ui.chosen(cell, 8.0, st.look.contrast);
             }
-            ui.icon(glyph, cell, 14.0, if on { ui.c.text } else { ui.c.dim });
-            ui.spot(cell, Act::View(view), label, Some(16.0)).role = Role::Choice(on);
+            ui.icon(glyph, cell, 13.0, if on { ui.c.text } else { ui.c.dim });
+            ui.spot(cell, Act::View(view), label, Some(8.0)).role = Role::Choice(on);
         }
     }
-    ui.icon_button(rect(b.sort.x, 55.0, 34.0, 34.0), icon::SORT, 14.0, words.sort, Act::SortMenu, true);
+    ui.icon_button(rect(b.sort.x, 55.0, 34.0, 34.0), icon::SORT, 13.0, words.sort, Act::SortMenu, true);
     if let Some(r) = b.details {
         let cell = rect(r.x, 55.0, 34.0, 34.0);
         if st.config.details {
-            ui.p.fill(cell, 17.0, selected(&ui.c));
+            ui.chosen(cell, 8.0, st.look.contrast);
         }
-        ui.icon_button(cell, icon::PANE, 14.0, words.details, Act::ToggleDetails, true);
+        ui.icon_button(cell, icon::PANE, 13.0, words.details, Act::ToggleDetails, true);
+    }
+}
+
+/// The faint hollow a field or the way sits in.
+fn well(ui: &mut Ui, st: &State, r: Rect) {
+    ui.p.fill(r, 8.0, ui.c.well.alpha(ui.c.well.a * 0.75));
+    if st.look.contrast {
+        ui.p.stroke(r, 8.0, 1.0, ui.c.text);
     }
 }
 
 fn crumbs(ui: &mut Ui, st: &State, r: Rect) {
     let words = w(st.lang());
-    ui.p.fill(r, r.h / 2.0, ui.c.well);
+    well(ui, st, r);
     if st.field == Some(Field::Path) {
-        ui.p.stroke(r, r.h / 2.0, 2.0, ui.c.accent);
+        ui.p.stroke(r, 8.0, 1.5, ui.c.accent);
         ui.spot(r, Act::PathField, words.edit_path, None).role = Role::Field;
         ui.field(r.inset(16.0, 0.0), &st.path, true, "", 13.0);
         return;
     }
     let all = st.crumbs(st.place());
-    let widths: Vec<f32> = all.iter().map(|(label, _)| (ui.p.measure(label, 13.0, 600) + 20.0).min(220.0)).collect();
+    let widths: Vec<f32> = all.iter().map(|(label, _)| (ui.p.measure(label, 13.0, 500) + 20.0).min(220.0)).collect();
     // Leave out the oldest steps until the rest fit, keeping room to click into the field.
     let room = r.w - 5.0 - 30.0;
     let mut first = 0;
@@ -144,8 +172,8 @@ fn crumbs(ui: &mut Ui, st: &State, r: Rect) {
         }
         let last = i + 1 == all.len();
         let cell = rect(x, r.y + 4.0, widths[i].min((r.right() - x - 24.0).max(0.0)), 28.0);
-        ui.center(label, cell.inset(6.0, 0.0), 13.0, if last { 600 } else { 400 }, if last { ui.c.text } else { ui.c.dim });
-        ui.spot(cell, Act::Go(place.clone()), label, Some(14.0));
+        ui.center(label, cell.inset(6.0, 0.0), 13.0, if last { 500 } else { 400 }, if last { ui.c.text } else { ui.c.dim });
+        ui.spot(cell, Act::Go(place.clone()), label, Some(6.0));
         x = cell.right();
     }
     ui.p.unclip();
@@ -156,9 +184,9 @@ fn search(ui: &mut Ui, st: &State, r: Rect) {
     let words = w(st.lang());
     let folder = st.folder();
     let focused = st.field == Some(Field::Search);
-    ui.p.fill(r, r.h / 2.0, ui.c.well);
+    well(ui, st, r);
     if focused {
-        ui.p.stroke(r, r.h / 2.0, 2.0, ui.c.accent);
+        ui.p.stroke(r, 8.0, 1.5, ui.c.accent);
     }
     ui.icon(icon::SEARCH, rect(r.x + 13.0, r.y, 16.0, r.h), 13.0, ui.c.dim);
     let hint = format!("{} {}", words.search_in, if *st.place() == Place::Drives { st.title(&Place::Drives) } else { st.title(st.place()) });
@@ -168,7 +196,24 @@ fn search(ui: &mut Ui, st: &State, r: Rect) {
     ui.field(text, &folder.query, focused, &hint, 13.0);
     if filled {
         let c = rect(r.right() - 31.0, r.y + 5.0, 26.0, 26.0);
-        ui.icon(icon::CLOSE, c, 9.0, rgb(0x999999));
-        ui.spot(c, Act::ClearSearch, words.clear_search, Some(13.0));
+        ui.icon(icon::CLOSE, c, 8.0, ui.c.dim);
+        ui.spot(c, Act::ClearSearch, words.clear_search, Some(6.0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_leave_room_to_take_the_window_by() {
+        const { assert!(TABS_X >= lights::END + 12.0) };
+        // As many tabs as fit at their smallest in the narrowest window, and fewer.
+        for width in [crate::app::LEAST.0, 726.0, 1180.0] {
+            for n in 1..=7 {
+                let new_tab_ends = TABS_X + n as f32 * (tab_width(width, n) + 4.0) + 2.0 + 34.0;
+                assert!(new_tab_ends <= width - DRAG + 0.01, "{width} {n}");
+            }
+        }
     }
 }

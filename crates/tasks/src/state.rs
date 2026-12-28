@@ -148,6 +148,8 @@ pub struct State {
     pub note: Option<String>,
     pub elevated: bool,
     pub maximized: bool,
+    /// Another window is in front.
+    pub inactive: bool,
 }
 
 impl State {

@@ -1,7 +1,7 @@
 //! The shared controls, seen with the state of this program.
 use crate::state::{Act, State};
 use window::look::Look;
-pub use window::ui::{Model, Role, RADIUS, SMALL};
+pub use window::ui::{Model, Role, RADIUS, SMALL, SWITCH_W};
 
 pub type Ui<'a, 'b> = window::ui::Ui<'a, 'b, State>;
 pub type Spot = window::ui::Spot<Act>;

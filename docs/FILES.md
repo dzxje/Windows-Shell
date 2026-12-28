@@ -2,6 +2,10 @@
 
 `files.exe` is a window of its own, in the look of the bar. It shares the crates `motion`, `shapes`, `compose`, and does not need the bar to run.
 
+Its window buttons are three round ones at the left, as on a Mac (`crates/window`, `lights`, shared with Tasks and Settings); the
+green one still offers Windows' snap layouts. The look is quiet: what is chosen has a soft tint of the accent, and hairlines stand
+where there were boxes.
+
 ## Rules
 
 1. **Never lose a file.** Copying, moving, deleting and renaming go through Windows' own engine (`IFileOperation`), with undo. Nothing here

@@ -12,7 +12,7 @@ pub fn draw(ui: &mut Ui) {
 
     let mut rest = area;
     let title = ui.t("Tác vụ", "Tasks");
-    chrome::title_bar(ui, rest.cut_top(BAR), title, st.maximized, [Act::Minimize, Act::Maximize, Act::Close]);
+    chrome::title_bar(ui, rest.cut_top(BAR), title, st.maximized, !st.inactive, [Act::Minimize, Act::Maximize, Act::Close]);
 
     let (nav_w, compact) = chrome::nav_width(area.w);
     nav_column(ui, rest.cut_left(nav_w), compact);
@@ -42,17 +42,17 @@ fn nav_column(ui: &mut Ui, col: Rect, compact: bool) {
     ];
     for (i, (page, icon, label)) in items.into_iter().enumerate() {
         if i > 0 {
-            nav.cut_top(4.0);
+            nav.cut_top(2.0);
         }
-        let r = nav.cut_top(40.0);
+        let r = nav.cut_top(34.0);
         let active = ui.st.page == page;
         nav_entry(ui, r, icon, label, Act::Page(page), active, compact);
     }
 
-    let lang_r = nav.cut_bottom(40.0);
+    let lang_r = nav.cut_bottom(34.0);
     if !ui.st.elevated {
-        nav.cut_bottom(4.0);
-        let elev_r = nav.cut_bottom(40.0);
+        nav.cut_bottom(2.0);
+        let elev_r = nav.cut_bottom(34.0);
         let elev_label = ui.t("Chạy với quyền quản trị", "Run as administrator");
         nav_footer(ui, elev_r, '\u{E7EF}', elev_label, Act::Elevate, compact);
     }

@@ -133,6 +133,29 @@ pub enum Block {
     Note(String),
 }
 
+/// The room above a block, under the one before it. The rows of a section touch, as they share a box; sections are far
+/// apart.
+pub fn gap(before: Option<&Block>, this: &Block) -> f32 {
+    match (before, this) {
+        (None, _) => 0.0,
+        (_, Block::Heading(_)) => 24.0,
+        (Some(Block::Row(_)), Block::Row(_)) | (Some(Block::Heading(_)), _) => 0.0,
+        _ => 8.0,
+    }
+}
+
+/// The runs of rows that lie together in one box.
+pub fn boxes(blocks: &[Block]) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = vec![];
+    for (i, _) in blocks.iter().enumerate().filter(|(_, b)| matches!(b, Block::Row(_))) {
+        match out.last_mut() {
+            Some(run) if run.end == i => run.end = i + 1,
+            _ => out.push(i..i + 1),
+        }
+    }
+    out
+}
+
 impl Row {
     /// What this row can do, in the order Tab takes it.
     pub fn acts(&self) -> Vec<Act> {
@@ -501,5 +524,17 @@ mod tests {
         let found = blocks(Page::Look, "am luong", &demo::facts(), Lang::Vi, "1");
         assert!(matches!(&found[0], Block::Row(r) if r.control == Control::Link(Act::Jump("sound.volume"))));
         assert!(matches!(blocks(Page::Look, "qqqq", &Facts::default(), Lang::Vi, "1").as_slice(), [Block::Note(_)]));
+    }
+
+    #[test]
+    fn rows_of_a_section_share_a_box() {
+        let row = || Block::Row(Row { key: None, title: "a".into(), sub: String::new(), control: Control::None });
+        let head = || Block::Heading("h".into());
+        let note = || Block::Note("n".into());
+        let page = [head(), row(), row(), note(), head(), row()];
+        assert_eq!(boxes(&page), [1..3, 5..6]);
+        let gaps: Vec<f32> = (0..page.len()).map(|i| gap(i.checked_sub(1).map(|i| &page[i]), &page[i])).collect();
+        assert_eq!(gaps, [0.0, 0.0, 0.0, 8.0, 24.0, 0.0]);
+        assert_eq!(boxes(&[note()]), []);
     }
 }

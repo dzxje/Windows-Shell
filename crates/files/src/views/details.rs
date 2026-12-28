@@ -1,5 +1,5 @@
 //! The pane on the right: a preview, the facts, and the four things most often done.
-use super::{button_fill, icon, list, Ui};
+use super::{icon, list, Ui};
 use crate::state::{Act, State};
 use crate::words::w;
 use files_core::kind::{describe, Kind};
@@ -12,11 +12,12 @@ use smooth_shapes::{rect, Rect};
 pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
     let words = w(st.lang());
     let dec = crate::look::decimal(st.lang());
-    ui.p.fill(rect(0.0, 0.0, width, height), 16.0, ui.c.card);
+    // No box of its own: a hairline sets it apart from the folder.
+    ui.p.fill(rect(0.0, 8.0, 1.0 / ui.p.scale, (height - 16.0).max(0.0)), 0.0, ui.c.line);
     let folder = st.folder();
     let selected = folder.selected();
-    let preview = rect(12.0, 12.0, width - 24.0, 148.0);
-    ui.p.fill(preview, 12.0, ui.c.well);
+    let preview = rect(14.0, 4.0, width - 28.0, 148.0);
+    ui.p.fill(preview, 12.0, ui.c.well.alpha(ui.c.well.a * 0.7));
     let art = preview.center(84.0, 84.0);
 
     let (name, facts): (String, Vec<(&str, String)>) = match selected[..] {
@@ -54,51 +55,62 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
         }
     };
 
-    let actions_top = height - 12.0 - 62.0 - 6.0 - 52.0;
-    let mut y = preview.bottom() + 12.0;
-    let tall = ui.p.height(&name, 15.0, 600, width - 24.0).min(63.0);
-    ui.wrapped(&name, rect(12.0, y, width - 24.0, tall + 1.0), 15.0, 600, ui.c.text, Align::Left);
+    let actions_top = height - 8.0 - 34.0 - 6.0 - 34.0;
+    let wide = width - 28.0;
+    let mut y = preview.bottom() + 16.0;
+    let tall = ui.p.height(&name, 15.0, 500, wide).min(63.0);
+    ui.wrapped(&name, rect(14.0, y, wide, tall + 1.0), 15.0, 500, ui.c.text, Align::Left);
     y += tall + 12.0;
     for (k, v) in facts {
         let kw = ui.p.measure(k, 12.0, 400);
-        let value = rect(12.0 + kw + 14.0, y, (width - 24.0 - kw - 14.0).max(0.0), 0.0);
+        let value = rect(14.0 + kw + 14.0, y, (wide - kw - 14.0).max(0.0), 0.0);
         let h = ui.p.height(&v, 12.0, 400, value.w).clamp(16.0, 50.0);
         if y + h > actions_top - 8.0 {
             break;
         }
-        ui.text(k, rect(12.0, y, kw + 1.0, 17.0), 12.0, 400, ui.c.dim);
+        ui.text(k, rect(14.0, y, kw + 1.0, 17.0), 12.0, 400, ui.c.dim);
         ui.wrapped(&v, rect(value.x, y, value.w, h + 1.0), 12.0, 400, ui.c.text, Align::Right);
-        y += h.max(17.0) + 7.0;
+        y += h.max(17.0) + 9.0;
     }
 
     if actions_top < preview.bottom() + 40.0 {
         return;
     }
-    let half = (width - 24.0 - 6.0) / 2.0;
+    let half = (width - 28.0 - 6.0) / 2.0;
     let any = !selected.is_empty();
+    let cell = |column: f32, row: f32| rect(14.0 + column * (half + 6.0), actions_top + row * 40.0, half, 34.0);
     let cells = [
-        (rect(12.0, actions_top, half, 62.0), icon::OPEN, words.open, Act::Open, any, true),
-        (rect(18.0 + half, actions_top, half, 62.0), icon::COPY, words.copy_path, Act::CopyPath, true, false),
-        (rect(12.0, actions_top + 68.0, half, 52.0), icon::RENAME, words.rename, Act::Rename, selected.len() == 1 && st.dir().is_some(), false),
-        (rect(18.0 + half, actions_top + 68.0, half, 52.0), icon::ZIP, words.zip_short, Act::Zip, any && st.dir().is_some(), false),
+        (cell(0.0, 0.0), icon::OPEN, words.open, words.open, Act::Open, any),
+        (cell(1.0, 0.0), icon::COPY, words.copy_path_short, words.copy_path, Act::CopyPath, true),
+        (cell(0.0, 1.0), icon::RENAME, words.rename, words.rename, Act::Rename, selected.len() == 1 && st.dir().is_some()),
+        (cell(1.0, 1.0), icon::ZIP, words.zip_short, words.zip_short, Act::Zip, any && st.dir().is_some()),
     ];
-    for (r, glyph, label, act, on, primary) in cells {
-        action(ui, r, glyph, label, act, on, primary);
+    for (r, glyph, label, spoken, act, on) in cells {
+        action(ui, st.look.contrast, r, (glyph, label, spoken), act, on);
     }
 }
 
-fn action(ui: &mut Ui, r: Rect, glyph: char, label: &str, act: Act, on: bool, primary: bool) {
-    let accent = primary && on;
+/// A quiet button with its picture beside its name. Only the one that opens is tinted.
+fn action(ui: &mut Ui, contrast: bool, r: Rect, (glyph, label, spoken): (char, &str, &str), act: Act, on: bool) {
+    let primary = act == Act::Open && on;
     let fade = if on { 1.0 } else { 0.38 };
-    let fill = if accent { ui.c.accent } else { button_fill(&ui.c) };
-    ui.p.fill(r, 12.0, fill.alpha(fill.a * fade));
-    let ink = if accent { ui.c.on_accent } else { ui.c.text };
-    let ink = ink.alpha(ink.a * fade);
-    let lines = if ui.p.measure(label, 12.0, 400) > r.w - 12.0 { 2.0 } else { 1.0 };
-    let top = r.cy() - (17.0 + 3.0 + 15.0 * lines) / 2.0;
-    ui.icon(glyph, rect(r.x, top, r.w, 17.0), 14.0, ink);
-    ui.wrapped(label, rect(r.x + 6.0, top + 20.0, r.w - 12.0, 16.0 * lines + 1.0), 12.0, if accent { 600 } else { 400 }, ink, Align::Center);
+    let fill = if primary { ui.c.accent.alpha(if ui.c.dark { 0.26 } else { 0.18 }) } else { ui.c.track.alpha(ui.c.track.a * 0.7 * fade) };
+    ui.p.fill(r, 8.0, fill);
+    if contrast {
+        ui.p.stroke(r, 8.0, 1.0, if on { ui.c.text } else { ui.c.faint });
+    }
+    let ink = ui.c.text.alpha(ui.c.text.a * fade);
+    let weight = if primary { 500 } else { 400 };
+    let text = ui.p.measure(label, 12.0, weight).ceil();
+    // Without room for both, the name matters more than the picture.
+    if text + 19.0 <= r.w - 4.0 {
+        let x = r.cx() - (text + 19.0) / 2.0;
+        ui.icon(glyph, rect(x, r.y, 13.0, r.h), 12.0, ink);
+        ui.text(label, rect(x + 19.0, r.y, text + 1.0, r.h), 12.0, weight, ink);
+    } else {
+        ui.center(label, r.inset(2.0, 0.0), 12.0, weight, ink);
+    }
     if on {
-        ui.spot(r, act, label, Some(12.0));
+        ui.spot(r, act, spoken, Some(8.0));
     }
 }

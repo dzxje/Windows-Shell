@@ -5,8 +5,9 @@ use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
 use std::fmt::Debug;
 
-pub const RADIUS: f32 = 16.0;
-pub const SMALL: f32 = 10.0;
+pub const RADIUS: f32 = 12.0;
+pub const SMALL: f32 = 8.0;
+pub const SWITCH_W: f32 = 38.0;
 
 /// What the controls need to know about what is shown.
 pub trait Model {
@@ -102,10 +103,36 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
         self.p.unclip();
         self.clip = None;
     }
+    /// One physical pixel.
+    pub fn hair(&self) -> f32 {
+        1.0 / self.p.scale
+    }
+    /// A separator from `x` to the right, on the pixel at `y`.
+    pub fn hairline(&self, x: f32, y: f32, w: f32) {
+        let y = (y * self.p.scale).round() / self.p.scale;
+        self.p.fill(rect(x, y, w, self.hair()), 0.0, self.pal.line);
+    }
+    /// A box for things that belong together: a faint fill and a hairline around it.
     pub fn card(&self, r: Rect) {
         self.p.fill(r, RADIUS, self.pal.card);
+        let width = if self.st.look().contrast { 1.0 } else { self.hair() };
+        self.p.stroke(r, RADIUS, width, self.pal.line);
+    }
+    /// The soft fill under what is chosen. The text on it stays in the colour of text.
+    pub fn chosen(&self, r: Rect, radius: f32) {
         if self.st.look().contrast {
-            self.p.stroke(r, RADIUS, 1.0, self.pal.line);
+            self.p.fill(r, radius, self.pal.raised);
+            self.p.stroke(r, radius, 1.0, self.pal.line);
+        } else {
+            self.p.fill(r, radius, self.pal.accent.alpha(if self.pal.dark { 0.18 } else { 0.14 }));
+        }
+    }
+    /// A soft shadow under something that floats.
+    pub fn shadow(&self, r: Rect, radius: f32) {
+        let strength = if self.pal.dark { 0.06 } else { 0.022 };
+        for i in 1..=4 {
+            let grow = i as f32 * 2.0;
+            self.p.fill(r.inset(-grow, -grow).offset(0.0, 3.0), radius + grow, Color::BLACK.alpha(strength));
         }
     }
     /// The shade under something the pointer is on or that is held down.
@@ -118,14 +145,15 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
         }
     }
     pub fn button_width(&self, label: &str, icon: bool) -> f32 {
-        (self.p.measure(label, 13.0, 600) + if icon { 52.0 } else { 32.0 }).ceil()
+        (self.p.measure(label, 13.0, 500) + if icon { 48.0 } else { 28.0 }).ceil()
     }
     /// `strong` is the one thing to do. Without `able` it is only a picture of a button.
     #[allow(clippy::too_many_arguments)]
     pub fn button(&mut self, r: Rect, icon: Option<char>, label: &str, act: M::Act, strong: Option<Color>, able: bool) {
         let contrast = self.st.look().contrast;
         let ink = match (able, strong) {
-            (false, _) => self.pal.faint,
+            (false, _) if contrast => self.pal.faint,
+            (false, _) => self.pal.faint.alpha(self.pal.faint.a * 0.75),
             (true, Some(c)) if c == self.pal.accent => self.pal.on_accent,
             (true, Some(_)) => {
                 if self.pal.dark && !contrast {
@@ -136,30 +164,48 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
             }
             (true, None) => self.pal.text,
         };
-        self.p.fill(r, SMALL, strong.filter(|_| able).unwrap_or(self.pal.track));
+        let quiet = self.pal.track.alpha(if able || contrast { self.pal.track.a } else { self.pal.track.a * 0.45 });
+        self.p.fill(r, SMALL, strong.filter(|_| able).unwrap_or(quiet));
         if contrast {
             self.p.stroke(r, SMALL, 1.0, self.pal.line);
         }
         if able {
             self.glow(r, SMALL, &act);
         }
-        let mut text = r;
-        if let Some(i) = icon {
-            text.cut_left(12.0);
-            let at = text.cut_left(16.0);
-            self.p.icon(i, at, 15.0, ink);
-            text.cut_left(8.0);
-            self.text(label, text, 13.0, 600, ink, Align::Left);
-        } else {
-            self.text(label, text, 13.0, 600, ink, Align::Center);
-        }
+        self.face(r, icon, label, ink);
         if able {
             self.spot(r, SMALL, act, label);
         }
     }
-    /// 40×22, at the right middle of `r`.
+    /// A button that can be on, such as one of a few choices: tinted when it is.
+    pub fn toggle(&mut self, r: Rect, icon: Option<char>, label: &str, act: M::Act, on: bool, able: bool) {
+        if !on {
+            return self.button(r, icon, label, act, None, able);
+        }
+        self.chosen(r, SMALL);
+        if able {
+            self.glow(r, SMALL, &act);
+        }
+        self.face(r, icon, label, self.pal.text);
+        if able {
+            self.spot(r, SMALL, act, label);
+        }
+    }
+    fn face(&self, r: Rect, icon: Option<char>, label: &str, ink: Color) {
+        let mut text = r;
+        if let Some(i) = icon {
+            text.cut_left(12.0);
+            let at = text.cut_left(16.0);
+            self.p.icon(i, at, 13.0, ink);
+            text.cut_left(8.0);
+            self.text(label, text, 13.0, 500, ink, Align::Left);
+        } else {
+            self.text(label, text, 13.0, 500, ink, Align::Center);
+        }
+    }
+    /// 38×22, at the right middle of `r`.
     pub fn switch(&mut self, r: Rect, on: bool, able: bool, act: M::Act, name: &str) {
-        let a = rect(r.right() - 40.0, r.cy() - 11.0, 40.0, 22.0);
+        let a = rect(r.right() - SWITCH_W, r.cy() - 11.0, SWITCH_W, 22.0);
         let k = if able { 1.0 } else { 0.45 };
         let (back, knob) = if on { (self.pal.accent, self.pal.on_accent) } else { (self.pal.track, self.pal.dim) };
         self.p.fill(a, 11.0, back.alpha(back.a * k));
@@ -169,7 +215,7 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
         if able {
             self.glow(a, 11.0, &act);
         }
-        self.p.circle(if on { a.right() - 11.0 } else { a.x + 11.0 }, a.cy(), 7.0, knob.alpha(knob.a * k));
+        self.p.circle(if on { a.right() - 11.0 } else { a.x + 11.0 }, a.cy(), 8.0, knob.alpha(knob.a * k));
         if able {
             self.spot_as(a, 11.0, act, name, Role::Switch(on));
         }

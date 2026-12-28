@@ -1,5 +1,5 @@
 //! The card with the folder in it: the headings of the columns, the rows or tiles, and what is said when there are none.
-use super::{icon, pop, selected, Ui};
+use super::{icon, pop, Ui};
 use crate::os::icons::{has_own_icon, Size, Want};
 use crate::os::read::ReadError;
 use crate::state::{Act, Field, State};
@@ -21,7 +21,7 @@ fn sorted_columns(st: &State) -> Columns {
 
 /// The card itself, from its own corner: the background, the column headings and the message of an empty folder.
 pub fn card(ui: &mut Ui, st: &State, width: f32, height: f32) {
-    ui.p.fill(rect(0.0, 0.0, width, height), 16.0, ui.c.card);
+    ui.p.fill(rect(0.0, 0.0, width, height), 12.0, ui.c.card);
     let words = w(st.lang());
     if st.view() == View::List && *st.place() != Place::Drives {
         headings(ui, st, width);
@@ -37,11 +37,11 @@ pub fn card(ui: &mut Ui, st: &State, width: f32, height: f32) {
             ReadError::Other(_) => words.read_failed,
         };
         ui.icon(icon::WARNING, rect(middle.x, middle.y - 36.0, middle.w, 30.0), 24.0, ui.c.dim);
-        ui.center(text, middle, 15.0, 600, ui.c.text);
+        ui.center(text, middle, 15.0, 500, ui.c.text);
         let retry = middle.center(120.0, 32.0).offset(0.0, 40.0);
-        ui.p.fill(retry, 16.0, ui.c.accent);
-        ui.center(words.retry, retry, 13.0, 600, ui.c.on_accent);
-        ui.spot(retry, Act::Refresh, words.retry, Some(16.0));
+        ui.p.fill(retry, 8.0, ui.c.accent);
+        ui.center(words.retry, retry, 13.0, 500, ui.c.on_accent);
+        ui.spot(retry, Act::Refresh, words.retry, Some(8.0));
     } else if folder.rows.is_empty() {
         let searching = folder.search.as_ref().is_some_and(|s| s.running);
         let text = if folder.loading {
@@ -53,7 +53,7 @@ pub fn card(ui: &mut Ui, st: &State, width: f32, height: f32) {
         } else {
             words.empty_folder
         };
-        ui.center(text, middle, 15.0, 600, ui.c.text);
+        ui.center(text, middle, 15.0, 500, ui.c.text);
         if folder.search.is_none() && !folder.query.text.is_empty() {
             ui.center(words.search_deeper, middle.offset(0.0, 24.0), 12.0, 400, ui.c.dim);
         }
@@ -79,7 +79,7 @@ fn headings(ui: &mut Ui, st: &State, width: f32) {
             (true, false) => format!("{label} \u{2191}"),
             (true, true) => format!("{label} \u{2193}"),
         };
-        let (weight, colour) = if on { (600, ui.c.text) } else { (400, ui.c.dim) };
+        let (weight, colour) = if on { (500, ui.c.text) } else { (400, ui.c.dim) };
         match align {
             Align::Right => ui.right(&text, r, 12.0, weight, colour),
             _ => ui.text(&text, r, 12.0, weight, colour),
@@ -133,9 +133,7 @@ pub fn rows(ui: &mut Ui, st: &State, flow: &Flow, width: f32, top: f32, height: 
             Line::Header(g) => {
                 let Some(group) = folder.groups.get(g) else { continue };
                 let label = group.span.label(st.lang());
-                let lw = ui.p.measure(label, 12.0, 600);
-                ui.text(label, rect(18.0, y + 10.0, lw + 2.0, 16.0), 12.0, 600, ui.c.dim);
-                ui.line(28.0 + lw, y + 18.0, (width - 46.0 - lw).max(0.0));
+                ui.text(label, rect(18.0, y + 10.0, (width - 36.0).max(0.0), 16.0), 12.0, 500, ui.c.dim);
             }
             Line::Items { first, count } => {
                 for row in first..first + count {
@@ -150,7 +148,10 @@ pub fn rows(ui: &mut Ui, st: &State, flow: &Flow, width: f32, top: f32, height: 
                     } else if *st.place() == Place::Drives {
                         drive(ui, st, row, cell);
                     } else {
-                        line_row(ui, st, row, cell, renaming.is_some());
+                        let picked = |r: usize| folder.keys.get(r).is_some_and(|k| folder.sel.is_selected(k));
+                        let above = row > 0 && flow.touches(row - 1, row) && picked(row - 1);
+                        let below = flow.touches(row, row + 1) && picked(row + 1);
+                        line_row(ui, st, row, cell, renaming.is_some(), (above, below));
                     }
                 }
             }
@@ -180,16 +181,29 @@ fn state_of(st: &State, row: usize) -> (bool, bool, f32) {
     )
 }
 
-fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool) {
+/// The fill of a selected row. Where the neighbour is selected too, the corners and the gap between them are left out.
+fn run_fill(ui: &mut Ui, contrast: bool, r: Rect, (above, below): (bool, bool)) {
+    const ROUND: f32 = 8.0;
+    // Cut on whole pixels, so that two fills meet without a seam or a darker line.
+    let k = ui.p.scale;
+    let snap = |v: f32| (v * k).round() / k;
+    let (top, bottom) = (snap(r.y), snap(r.bottom()));
+    let (up, down) = (if above { ROUND } else { 0.0 }, if below { ROUND } else { 0.0 });
+    ui.p.clip(rect(r.x, top, r.w, bottom - top));
+    ui.chosen(rect(r.x, top - up, r.w, bottom - top + up + down), ROUND, contrast);
+    ui.p.unclip();
+}
+
+fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool, joined: (bool, bool)) {
     let folder = st.folder();
     let Some(e) = folder.entry(row) else { return };
     let (on, focused, dim) = state_of(st, row);
     if on || renaming {
-        ui.p.fill(r, 10.0, selected(&ui.c));
+        run_fill(ui, st.look.contrast, r, joined);
     } else if focused {
-        ui.p.stroke(r, 10.0, 1.0, ui.c.rim);
+        ui.p.stroke(r, 8.0, 1.0, ui.c.rim);
     }
-    picture(ui, st, row, rect(18.0, r.y + 6.0, 20.0, 20.0), None, dim);
+    picture(ui, st, row, rect(18.0, r.cy() - 10.0, 20.0, 20.0), None, dim);
     if renaming {
         return;
     }
@@ -203,7 +217,7 @@ fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool) {
         let under = dir.get(here.trim_end_matches('\\').len()..).unwrap_or("").trim_start_matches('\\');
         let taken = ui.p.measure(&e.name, 13.0, 400) + 12.0;
         if !under.is_empty() && taken < name.w - 20.0 {
-            ui.text(under, rect(name.x + taken, r.y, name.w - taken, r.h), 12.0, 400, ui.c.faint);
+            ui.text(under, rect(name.x + taken, r.y, name.w - taken, r.h), 12.0, 400, ui.c.dim);
         }
     }
     if let Some((x, w)) = cols.date {
@@ -226,17 +240,17 @@ fn drive(ui: &mut Ui, st: &State, row: usize, r: Rect) {
     let (on, focused, _) = state_of(st, row);
     let r = r.inset(0.0, 2.0);
     if on {
-        ui.p.fill(r, 10.0, selected(&ui.c));
+        ui.chosen(r, 8.0, st.look.contrast);
     } else if focused {
-        ui.p.stroke(r, 10.0, 1.0, ui.c.rim);
+        ui.p.stroke(r, 8.0, 1.0, ui.c.rim);
     }
-    ui.icon(icon::DRIVE, rect(r.x + 12.0, r.y, 30.0, r.h), 24.0, ui.c.text);
+    ui.icon(icon::DRIVE, rect(r.x + 12.0, r.y, 30.0, r.h), 22.0, ui.c.dim);
     let x = r.x + 56.0;
     let w = (r.w - 72.0).clamp(0.0, 360.0);
-    ui.text(&st.drive_name(d), rect(x, r.y + 5.0, w, 18.0), 13.0, 600, ui.c.text);
+    ui.text(&st.drive_name(d), rect(x, r.y + 5.0, w, 18.0), 13.0, 500, ui.c.text);
     if let Some((free, total)) = d.free.zip(d.total) {
-        ui.p.fill(rect(x, r.y + 27.0, w, 4.0), 2.0, ui.c.track);
-        ui.p.fill(rect(x, r.y + 27.0, w * f32::from(percent(total.saturating_sub(free), total)) / 100.0, 4.0), 2.0, ui.c.accent);
+        ui.p.fill(rect(x, r.y + 27.0, w, 3.0), 1.5, ui.c.track);
+        ui.p.fill(rect(x, r.y + 27.0, w * f32::from(percent(total.saturating_sub(free), total)) / 100.0, 3.0), 1.5, ui.c.accent);
         let dec = crate::look::decimal(st.lang());
         ui.text(&format!("{} {} / {}", words.free, size(free, dec), size(total, dec)), rect(x, r.y + 34.0, w, 16.0), 12.0, 400, ui.c.dim);
     }
@@ -246,10 +260,9 @@ fn tile(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool) {
     let Some(e) = st.folder().entry(row) else { return };
     let (on, focused, dim) = state_of(st, row);
     if on || renaming {
-        ui.p.fill(r, 12.0, selected(&ui.c));
-        ui.p.stroke(r, 12.0, 1.5, ui.c.accent);
+        ui.chosen(r, 10.0, st.look.contrast);
     } else if focused {
-        ui.p.stroke(r, 12.0, 1.0, ui.c.rim);
+        ui.p.stroke(r, 10.0, 1.0, ui.c.rim);
     }
     let art = rect(r.x + 6.0, r.y + 10.0, r.w - 12.0, 62.0);
     picture(ui, st, row, art.center(58.0, 58.0), Some(192), dim);
@@ -274,7 +287,7 @@ pub fn rename_box(st: &State, cell: Rect, grid: bool) -> Rect {
         rect(cell.x + 3.0, cell.y + 76.0, cell.w - 6.0, 26.0)
     } else {
         let cols = sorted_columns(st);
-        rect(cols.name.0 + 23.0, cell.y + 3.0, (cols.name.1 - 23.0).clamp(0.0, 340.0), 26.0)
+        rect(cols.name.0 + 23.0, cell.cy() - 13.0, (cols.name.1 - 23.0).clamp(0.0, 340.0), 26.0)
     }
 }
 

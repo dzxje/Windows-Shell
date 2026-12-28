@@ -204,8 +204,16 @@ fn frame_width(h: HWND) -> i32 {
     }
 }
 
-fn on_maximize(h: HWND, x: f32, y: f32) -> bool {
-    chrome::maximize_button(size(h).0).contains(x, y)
+fn on_maximize(x: f32, y: f32) -> bool {
+    chrome::maximize_button().contains(x, y)
+}
+
+/// Whether the pointer is still on this window. Going between the green button, which is part of the frame, and its
+/// neighbours, which are not, Windows says that the pointer left; a move on the other side follows, so nothing is lost
+/// by not believing it.
+fn still_over(h: HWND) -> bool {
+    let mut p = POINT::default();
+    unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == h }
 }
 
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -238,10 +246,10 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                     return r;
                 }
                 let (x, y) = screen();
-                if on_maximize(h, x, y) {
+                if on_maximize(x, y) {
                     return LRESULT(HTMAXBUTTON as isize);
                 }
-                if y * scale(h) < frame_width(h) as f32 && !IsZoomed(h).as_bool() && x < size(h).0 - 138.0 {
+                if y * scale(h) < frame_width(h) as f32 && !IsZoomed(h).as_bool() {
                     return LRESULT(HTTOP as isize);
                 }
                 return LRESULT(if y < chrome::BAR && !covers(x, y) { HTCAPTION } else { HTCLIENT } as isize);
@@ -265,7 +273,11 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 send(Ev::Release(x, y));
                 return LRESULT(0);
             }
-            WM_NCMOUSELEAVE | WM_MOUSELEAVE => send(Ev::Leave),
+            WM_NCMOUSELEAVE | WM_MOUSELEAVE => {
+                if !still_over(h) {
+                    send(Ev::Leave);
+                }
+            }
             WM_MOUSEMOVE => {
                 track(Default::default());
                 let (x, y) = client();

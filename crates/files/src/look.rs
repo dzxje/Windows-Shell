@@ -18,11 +18,13 @@ pub struct Look {
     pub solid: bool,
     pub animations: bool,
     pub accent: Color,
+    /// High contrast: outlines where there would be only shades.
+    pub contrast: bool,
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Look { dark: true, solid: false, animations: true, accent: rgb(0xf472b6) }
+        Look { dark: true, solid: false, animations: true, accent: rgb(0xf472b6), contrast: false }
     }
 }
 
@@ -50,6 +52,7 @@ pub fn read() -> Look {
         solid: reg_u32(PERSONAL, w!("EnableTransparency")) == Some(0) || high || saver || remote,
         animations: animations.as_bool(),
         accent,
+        contrast: high,
     }
 }
 

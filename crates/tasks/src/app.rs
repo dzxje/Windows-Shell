@@ -450,7 +450,11 @@ impl Program for App {
                     self.dirty = true;
                 }
             }
-            Ev::Lost | Ev::Once | Ev::Active(_) => {}
+            Ev::Active(on) => {
+                self.st.inactive = !on;
+                self.dirty = true;
+            }
+            Ev::Lost | Ev::Once => {}
         }
     }
 
