@@ -90,7 +90,12 @@ fn shell_icon(name: &str, attributes: FILE_FLAGS_AND_ATTRIBUTES, size: Size, mor
     let name = wide(name);
     let mut info = SHFILEINFOW::default();
     let size = if size == Size::Small { SHGFI_SMALLICON } else { SHGFI_LARGEICON };
-    let ok = unsafe { SHGetFileInfoW(PCWSTR(name.as_ptr()), attributes, Some(&mut info), size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | size | more) };
+    // One at a time: when two threads ask first in a new process, Windows gives one of them nothing.
+    static ASKING: Mutex<()> = Mutex::new(());
+    let ok = {
+        let _turn = locked(&ASKING);
+        unsafe { SHGetFileInfoW(PCWSTR(name.as_ptr()), attributes, Some(&mut info), size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | size | more) }
+    };
     if ok == 0 || info.hIcon.is_invalid() {
         return None;
     }
