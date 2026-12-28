@@ -48,12 +48,14 @@ jobs:
           git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell
+      - run: cargo build --release --locked -p smooth-shell -p files
       - run: target\release\smooth.exe --version
       - uses: actions/upload-artifact@v4
         with:
-          name: smooth-x64
-          path: target/release/smooth.exe
+          name: windows-shell-x64
+          path: |
+            target/release/smooth.exe
+            target/release/files.exe
       # The pictures come from the program's own off-screen renderer. Optional: a machine without the graphics parts must not fail the release.
       - name: Render demo pictures
         continue-on-error: true
@@ -77,6 +79,14 @@ jobs:
             # windows_subsystem program: it prints nothing, so wait for it and check the file instead.
             $p = Start-Process -FilePath $exe -ArgumentList (@('--render', $r[0], $file) + $options) -Wait -PassThru
             Write-Host "$($r[0]) -> $($r[1]) (exit $($p.ExitCode))"
+          }
+          $files = (Resolve-Path 'target/release/files.exe').Path
+          foreach ($v in 'list', 'grid', 'menu', 'rename', 'deleted', 'thispc', 'narrow', 'empty', 'error') {
+            foreach ($look in 'dark', 'light') {
+              $file = "demo/files-$v-$look.png"
+              Start-Process -FilePath $files -ArgumentList (@('--render', $v, $file, 'vi', 'scale=2') + $(if ($look -eq 'light') { @('light') } else { @() })) -Wait
+              if (-not (Test-Path $file)) { throw "Missing $file" }
+            }
           }
           $missing = @($renders | Where-Object { -not (Test-Path (Join-Path 'demo' $_[1])) } | ForEach-Object { $_[1] })
           if ($missing.Count -gt 0) {

@@ -36,6 +36,11 @@ fn selection(paths: &[String]) -> Result<IShellItemArray> {
     }
 }
 
+/// What is dragged for these paths, which must all be in one folder.
+pub fn data_object(paths: &[String]) -> Result<IDataObject> {
+    unsafe { selection(paths)?.BindToHandler(None, &BHID_DataObject) }
+}
+
 fn menu_for_items(paths: &[String]) -> Result<IContextMenu> {
     unsafe { selection(paths)?.BindToHandler(None, &BHID_SFUIObject) }
 }

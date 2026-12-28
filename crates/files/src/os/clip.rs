@@ -119,6 +119,22 @@ pub fn put_text(owner: isize, t: &str) -> bool {
     put(CF_UNICODETEXT.0 as u32, &wide(t).into_iter().flat_map(u16::to_le_bytes).collect::<Vec<_>>())
 }
 
+/// The text on the clipboard, for pasting into a field.
+pub fn text_of(owner: isize) -> Option<String> {
+    let _open = Open::new(owner)?;
+    unsafe {
+        let h = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
+        let g = HGLOBAL(h.0);
+        let p = GlobalLock(g) as *const u16;
+        if p.is_null() {
+            return None;
+        }
+        let out = text(std::slice::from_raw_parts(p, GlobalSize(g) / 2));
+        let _ = GlobalUnlock(g);
+        Some(out)
+    }
+}
+
 /// The files on the clipboard and what pasting them means.
 pub fn files(owner: isize) -> Option<(Vec<String>, Effect)> {
     let _open = Open::new(owner)?;

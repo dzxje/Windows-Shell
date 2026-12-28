@@ -14,6 +14,7 @@ version = "0.6.0-vi.6"
 dependencies = [
  "files-core",
  "smooth-compose",
+ "smooth-core",
  "smooth-motion",
  "smooth-shapes",
  "windows",
@@ -25,6 +26,9 @@ dependencies = [
 [[package]]
 name = "files-core"
 version = "0.6.0-vi.6"
+dependencies = [
+ "smooth-shapes",
+]
 
 [[package]]
 name = "foldhash"

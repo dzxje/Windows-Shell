@@ -19,3 +19,7 @@
 | `crates/files-core` | Entries, sorting, grouping, searching, selection, tabs with their history, paths and breadcrumbs, names, sizes and dates as text. No Windows, no drawing. |
 | `crates/files/src/os` | Reading folders, watching them, drives, known folders, icons, thumbnails, file jobs, clipboard, the menu of Windows. No drawing. |
 | `crates/files/src` | The window, the views, input. |
+
+In `crates/files/src`: `win` is the window and its messages, `app` takes them and the workers' answers, `state` is what is shown, `views`
+paint it and say what can be clicked, `screen` holds the visuals. `files --render <view> out.png [light] [vi|en]` draws the window with
+invented folders into a picture, without opening it. Settings are in `config.txt` under `%LOCALAPPDATA%\Smooth\Files`.

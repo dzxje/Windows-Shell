@@ -572,7 +572,9 @@ fn run(task: Task, how: How, control: Control, tell: &Tell) -> Report {
         Task::Work(Work::Undo(Done::Recycled(_))) => Kind::Restore,
         _ => Kind::Other,
     };
-    let (steps, refused, flags) = plan(task, how.silent);
+    let (steps, refused, mut flags) = plan(task, how.silent);
+    // The window shows the progress itself. Windows still asks what to do about names that are taken.
+    flags |= FOF_SILENT;
     refused.iter().for_each(|f| say(tell, Event::Failed(f.clone())));
     let record = Arc::new(Mutex::new(Record { failed: refused, ..Default::default() }));
     let lock = || record.lock().unwrap_or_else(PoisonError::into_inner);

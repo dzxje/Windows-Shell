@@ -1,5 +1,5 @@
 //! Everything the file manager asks of Windows. No drawing.
-// The views that call all of this come next.
+// Some of what is here is only used by the tests.
 #![allow(dead_code)]
 
 pub mod clip;

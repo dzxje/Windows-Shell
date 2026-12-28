@@ -15,6 +15,7 @@ path = "src/main.rs"
 files-core = { path = "../files-core" }
 smooth-shapes.workspace = true
 smooth-motion.workspace = true
+smooth-core.workspace = true
 smooth-compose.workspace = true
 windows.workspace = true
 windows-core.workspace = true
