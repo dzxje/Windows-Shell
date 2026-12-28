@@ -48,7 +48,7 @@ jobs:
           git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell -p files
+      - run: cargo build --release --locked -p smooth-shell -p files -p setup
       - run: target\release\smooth.exe --version
       - uses: actions/upload-artifact@v4
         with:
@@ -56,6 +56,70 @@ jobs:
           path: |
             target/release/smooth.exe
             target/release/files.exe
+            target/release/setup.exe
+      # Changes the registry of this throwaway machine, for real. Never run this on a computer you care about.
+      - name: Install, take over folders, undo, uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pkg"
+          Copy-Item target/release/smooth.exe, target/release/files.exe, target/release/setup.exe $pkg
+          $dir = "$env:LOCALAPPDATA\Programs\WindowsShell"
+          $classes = 'Software\Classes'
+          $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
+          function Run($exe, [string[]]$options, [int]$expect = 0) {
+            $p = Start-Process -FilePath $exe -ArgumentList $options -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\out.txt"
+            Get-Content "$env:RUNNER_TEMP\out.txt" | Write-Host
+            if ($p.ExitCode -ne $expect) { throw "$exe $options ended with $($p.ExitCode), not $expect" }
+          }
+          # Everything below the three classes that may be touched, as text.
+          function Snapshot {
+            foreach ($k in 'Directory', 'Drive', $winE) {
+              if (Test-Path -LiteralPath "Registry::HKEY_CURRENT_USER\$classes\$k") {
+                reg export "HKCU\$classes\$k" "$env:RUNNER_TEMP\k.reg" /y | Out-Null
+                Get-Content "$env:RUNNER_TEMP\k.reg" -Raw
+              } else { "absent $k" }
+            }
+          }
+          function VerbCommand($class, $verb) {
+            (Get-Item -LiteralPath "Registry::HKEY_CURRENT_USER\$classes\$class\shell\$verb\command").GetValue('')
+          }
+          function Same($a, $b) { if (($a -join "`n") -cne ($b -join "`n")) { Write-Host $a; Write-Host '--- now ---'; Write-Host $b; throw 'The registry is not as it was' } }
+
+          # Something of somebody else's, which has to come back.
+          reg add "HKCU\$classes\Directory\shell" /ve /d cmd /f | Out-Null
+          $before = Snapshot
+
+          Run "$pkg\setup.exe" '--install', '--quiet'
+          Run "$pkg\setup.exe" '--install', '--quiet'
+          foreach ($f in 'smooth.exe', 'files.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
+          Same $before (Snapshot)
+
+          Run "$dir\files.exe" '--is-default' 1
+          Run "$dir\files.exe" '--make-default'
+          Run "$dir\files.exe" '--is-default'
+          foreach ($c in 'Directory', 'Drive') { if ((VerbCommand $c 'open') -ne "`"$dir\files.exe`" `"%1`"") { throw "$c : $(VerbCommand $c 'open')" } }
+          if ((VerbCommand $winE 'opennewwindow') -ne "`"$dir\files.exe`" --this-pc") { throw 'Win+E' }
+          Run "$dir\files.exe" '--undo-default'
+          Run "$dir\files.exe" '--is-default' 1
+          Same $before (Snapshot)
+
+          # The way back when files.exe is gone.
+          Run "$dir\files.exe" '--make-default'
+          Rename-Item "$dir\files.exe" 'gone.exe'
+          Run "$dir\setup.exe" '--restore', '--quiet'
+          Same $before (Snapshot)
+          Rename-Item "$dir\gone.exe" 'files.exe'
+
+          Run "$pkg\setup.exe" '--install', '--quiet', '--default-files'
+          Run "$pkg\setup.exe" '--uninstall', '--quiet'
+          Same $before (Snapshot)
+          if (Test-Path $dir) { throw "$dir is left: $(Get-ChildItem $dir)" }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell') { throw 'The entry is left' }
+          if (Test-Path "$env:LOCALAPPDATA\WindowsShell") { throw 'The record is left' }
+          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Smooth.lnk', 'Files.lnk', 'Tệp.lnk'
+          if ($links) { throw "Shortcuts are left: $links" }
+          reg delete "HKCU\$classes\Directory\shell" /ve /f | Out-Null
       # The pictures come from the program's own off-screen renderer. Optional: a machine without the graphics parts must not fail the release.
       - name: Render demo pictures
         continue-on-error: true

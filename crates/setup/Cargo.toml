@@ -1,0 +1,22 @@
+[package]
+name = "setup"
+description = "Installs the programs of Windows Shell for the current user, and removes them again"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "setup"
+path = "src/main.rs"
+# The test program of a bin would have no manifest, without which it does not start; what can be tested is in the library.
+test = false
+
+[target.'cfg(windows)'.dependencies]
+takeover = { path = "../takeover" }
+smooth-platform.workspace = true
+windows.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

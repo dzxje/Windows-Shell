@@ -1,0 +1,66 @@
+# Installing
+
+Extract the whole zip and run `setup.exe`. It installs for your account only and never asks for an administrator.
+
+| Option | |
+|---|---|
+| (none) | a window with *Install*, *Uninstall*, *Close* and the box *Open folders with Tệp* (not ticked) |
+| `--install` | install or update from the files beside `setup.exe` |
+| `--default-files` | with `--install`: open folders with Tệp |
+| `--uninstall` | remove; settings stay |
+| `--forget-settings` | with `--uninstall`: delete the settings too (notes and lists stay) |
+| `--restore` | only let folders open as before |
+| `--quiet` | no windows; exit code 0 done, 1 failed, 2 wrong option, or restored except what others had changed |
+
+## What is put on the PC
+
+- `%LOCALAPPDATA%\Programs\WindowsShell`: the programs, `setup.exe`, and `installed.txt`, the list of what may be deleted again.
+- Shortcuts in your Start menu: Smooth, Tệp, Tác vụ, Cài đặt Windows Shell (English names if Windows is not in Vietnamese).
+- `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell`: the entry under *Installed apps*.
+
+Nothing is made to start with Windows. If Smooth is already installed or running from somewhere else, that copy and its
+settings are left alone and no other is installed.
+
+## Opening folders with Tệp
+
+Off until you ask: the box in `setup.exe`, or `files.exe --make-default`. `--undo-default` puts everything back,
+`--is-default` answers with 0 yes, 1 no, 2 partly (3 if it cannot tell).
+
+All of it is below `HKCU\Software\Classes` (your account only):
+
+| Key | Value | Data |
+|---|---|---|
+| `Directory\shell` | (default) | `open` |
+| `Directory\shell\open\command` | (default) | `"…\files.exe" "%1"` |
+| | `DelegateExecute` | empty |
+| | `WindowsShell` | `takeover` |
+| `Drive\shell` and `Drive\shell\open\command` | the same as for `Directory` | |
+| `CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command` (Win+E) | (default) | `"…\files.exe" --this-pc` |
+| | `DelegateExecute` | empty |
+| | `WindowsShell` | `takeover` |
+
+Before the first change, what was there is written to `%LOCALAPPDATA%\WindowsShell\before.json`. Undoing puts exactly that
+back. A value that another program has changed since is left as it is, and named.
+
+Control Panel, the Recycle Bin, This PC on the desktop, searches, file dialogs and "Show in folder" stay with File Explorer.
+Some versions of Windows 11 open File Explorer on Win+E whatever the registry says.
+
+`%LOCALAPPDATA%\WindowsShell\handback.txt` is the last place handed back to File Explorer, so that the two cannot hand it to
+each other for ever.
+
+## If something is wrong
+
+Run `setup.exe --restore`. It does not need `files.exe`, and works without `before.json` too (then it removes what carries
+the `WindowsShell` value; what was there before is not known).
+
+By hand, in a command prompt:
+
+```bat
+reg delete "HKCU\Software\Classes\Directory\shell\open" /f
+reg delete "HKCU\Software\Classes\Drive\shell\open" /f
+reg delete "HKCU\Software\Classes\Directory\shell" /ve /f
+reg delete "HKCU\Software\Classes\Drive\shell" /ve /f
+reg delete "HKCU\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}" /f
+```
+
+This also removes what another program may have put into these keys. Then sign out and in again.

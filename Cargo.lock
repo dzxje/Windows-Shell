@@ -59,6 +59,7 @@ dependencies = [
  "smooth-core",
  "smooth-motion",
  "smooth-shapes",
+ "takeover",
  "windows",
  "windows-core",
  "windows-numerics",
@@ -249,6 +250,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "setup"
+version = "0.6.0-vi.6"
+dependencies = [
+ "smooth-platform",
+ "takeover",
+ "windows",
+ "winresource",
+]
+
+[[package]]
 name = "smooth-compose"
 version = "0.6.0-vi.6"
 dependencies = [
@@ -325,6 +336,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "takeover"
+version = "0.6.0-vi.6"
+dependencies = [
+ "serde",
+ "serde_json",
+ "windows",
 ]
 
 [[package]]

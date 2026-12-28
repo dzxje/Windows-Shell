@@ -17,17 +17,67 @@ mod views;
 mod win;
 mod words;
 
-use files_core::path::{normalize, Place};
+use files_core::path::{self, normalize, Place};
+use takeover::Open;
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 
-const HELP: &str = "files [folder]\nfiles --render <view> out.png [light] [vi|en] [scale=2]\nfiles --version\nfiles --help";
+const HELP: &str = "files [folder]\nfiles /select,<path>\nfiles --make-default | --undo-default | --is-default\nfiles --render <view> out.png [light] [vi|en] [scale=2]\nfiles --version\nfiles --help";
 
-/// The folder named on the command line, taken from where the command was given.
-fn start(arg: Option<&String>) -> Place {
-    let Some(arg) = arg else { return app::home() };
-    // A shortcut may hand over `"C:\"`, which arrives as `C:"`.
+/// A folder named on the command line, taken from where the command was given.
+fn folder(arg: &str) -> Place {
     let here = std::env::current_dir().map_or(Place::Drives, |d| Place::Dir(d.to_string_lossy().into_owned()));
-    normalize(arg.trim_end_matches('"'), &here, |v| std::env::var(v).ok()).unwrap_or_else(app::home)
+    normalize(arg, &here, |v| std::env::var(v).ok()).unwrap_or_else(app::home)
+}
+
+/// Shows the window for what was asked, or hands it on to File Explorer.
+fn open(args: &[String]) -> windows::core::Result<()> {
+    match takeover::parse(args) {
+        Open::Usual => app::run(app::home(), None),
+        Open::ThisPc => app::run(Place::Drives, None),
+        Open::Folder(f) => app::run(folder(&f), None),
+        Open::Select(f) => match folder(&f) {
+            Place::Dir(p) => match path::parent(&p) {
+                Some(up) => app::run(Place::Dir(up), Some(path::name(&p).to_string())),
+                None => app::run(Place::Drives, None),
+            },
+            other => app::run(other, None),
+        },
+        Open::Explorer(line) => takeover::explorer(&line).map_err(Into::into),
+    }
+}
+
+/// `--make-default`, `--undo-default`, `--is-default`: a line of text and the exit code.
+fn default_folder_program(what: &str) -> i32 {
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let done: Result<i32, takeover::Error> = (|| match what {
+        "--make-default" => {
+            takeover::make_default(&exe)?;
+            println!("Folders now open with Smooth Files.");
+            Ok(0)
+        }
+        "--undo-default" => {
+            let report = takeover::undo_default()?;
+            println!("{}", if report.changed { "Folders open as before." } else { "Nothing to undo." });
+            for key in &report.left {
+                println!("Changed by someone else since, left as it is: {key}");
+            }
+            Ok(if report.left.is_empty() { 0 } else { 2 })
+        }
+        _ => {
+            let (text, code) = match takeover::state(&exe)? {
+                takeover::Status::On => ("yes", 0),
+                takeover::Status::Off => ("no", 1),
+                takeover::Status::Partial => ("partly (run --make-default or --undo-default)", 2),
+            };
+            println!("{text}");
+            Ok(code)
+        }
+    })();
+    done.unwrap_or_else(|e| {
+        eprintln!("files: {e}");
+        // Apart from the answers of `--is-default`.
+        3
+    })
 }
 
 fn main() {
@@ -52,7 +102,11 @@ fn main() {
             talk();
             render::run(&args[1..])
         }
-        first => app::run(start(first.and(args.first()))),
+        Some(what @ ("--make-default" | "--undo-default" | "--is-default")) => {
+            talk();
+            std::process::exit(default_folder_program(what));
+        }
+        _ => open(&args),
     };
     if let Err(e) = result {
         talk();

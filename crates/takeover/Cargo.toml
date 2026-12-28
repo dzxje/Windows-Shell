@@ -1,0 +1,15 @@
+[package]
+name = "takeover"
+description = "Makes files.exe the program that opens folders for this user, and undoes it completely"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
