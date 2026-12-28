@@ -48,8 +48,9 @@ fn at(path: &Path, e: impl std::fmt::Display) -> String {
     format!("{}: {e}", path.display())
 }
 
-/// A separate installation of the shell, or a copy of it running from elsewhere: where it is.
-fn other_smooth(ours: &Path) -> Option<String> {
+/// A separate installation of the shell, or a copy of it running from elsewhere: where it is. The one lying beside this
+/// installer is not another, it is the one to install.
+fn other_smooth(ours: &Path, beside: Option<&Path>) -> Option<String> {
     let dir = ours.to_string_lossy();
     let mut found: Vec<String> = Vec::new();
     if let Some(place) = util::reg_text(HKEY_CURRENT_USER, SMOOTH_ENTRY, "InstallLocation").filter(|p| !p.is_empty()) {
@@ -63,7 +64,11 @@ fn other_smooth(ours: &Path) -> Option<String> {
     }
     found.retain(|p| Path::new(p).is_file());
     found.extend(running::all().into_iter().filter(|p| p.name() == "smooth.exe").map(|p| p.path));
-    found.into_iter().find(|p| !inside(p, &dir))
+    found.into_iter().find(|p| !inside(p, &dir) && !beside.is_some_and(|b| same(Path::new(p), &b.join("smooth.exe"))))
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
 /// Where a shortcut leads, if it can be read.
@@ -99,7 +104,8 @@ fn write_list(dir: &Path, list: &Installed) -> Result<(), String> {
 /// Puts a new file in place of an old one, which may be running: a running program cannot be overwritten, but renamed.
 fn replace(from: &Path, to: &Path) -> Result<(), String> {
     let [old, new] = [to.with_extension("old.exe"), to.with_extension("new.exe")];
-    std::fs::copy(from, &new).map_err(|e| at(&new, e))?;
+    // The contents alone. A copy would also carry the note that the file came from the internet, which was for the installer.
+    std::fs::read(from).and_then(|b| std::fs::write(&new, b)).map_err(|e| at(&new, e))?;
     let had = to.exists();
     if had {
         let _ = std::fs::remove_file(&old);
@@ -145,7 +151,7 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
     let source = me.parent().ok_or("no folder")?.to_path_buf();
     // Run from the installed copy there is nothing to copy, only shortcuts and the entry to set right.
     let in_place = inside(&me.to_string_lossy(), &dir.to_string_lossy());
-    let other = other_smooth(&dir);
+    let other = other_smooth(&dir, (!in_place).then_some(source.as_path()));
     let payload: Vec<&Program> = PROGRAMS.iter().filter(|p| !in_place && source.join(p.exe).is_file() && !(p.exe == "smooth.exe" && other.is_some())).collect();
     if !in_place && !PROGRAMS.iter().any(|p| source.join(p.exe).is_file()) {
         return Err(
@@ -158,6 +164,23 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
     let was_running = running::within(&dir).iter().any(|p| p.name() == "smooth.exe") && names.iter().any(|n| n == "smooth.exe");
     // Those that will not close keep running from the renamed file.
     running::close(&dir, &names);
+
+    if !in_place {
+        // An earlier update may have left a program running from the file it was renamed to. Better to stop here than half way.
+        for exe in names.iter().map(String::as_str).chain([SETUP]) {
+            let old = dir.join(&aside(exe)[0]);
+            if old.exists() && std::fs::remove_file(&old).is_err() {
+                return Err(w.say(
+                    &format!("Một bản {exe} cũ vẫn đang chạy. Hãy đóng nó hoặc khởi động lại máy rồi cài lại. Chưa có gì bị thay đổi."),
+                    &format!("An older {exe} is still running. Close it or restart the computer, then install again. Nothing has been changed."),
+                ));
+            }
+        }
+        // The copy tried out from beside this installer makes room for the installed one.
+        if names.iter().any(|n| n == "smooth.exe") {
+            running::close(&source, &["smooth.exe".to_string()]);
+        }
+    }
 
     // The list first: whatever is interrupted after this can still be removed.
     let mut list = read_list(&dir)?;
@@ -310,7 +333,7 @@ pub fn uninstall(o: &Options, vi: bool) -> Result<Done, String> {
     let _ = std::fs::remove_file(dir.join(LIST));
     util::reg_delete_tree(HKEY_CURRENT_USER, ENTRY);
     if o.forget_settings {
-        forget_settings(other_smooth(&dir).is_none())?;
+        forget_settings(other_smooth(&dir, None).is_none())?;
     }
     if let Ok(data) = takeover::data_dir() {
         let _ = std::fs::remove_file(data.join("handback.txt"));
