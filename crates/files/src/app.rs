@@ -395,7 +395,8 @@ fn dispatcher() -> Result<windows::System::DispatcherQueueController> {
 }
 
 /// Opens the window and runs until it is closed.
-pub fn run(start: Place) -> Result<()> {
+/// `select` names something in `start` to be selected once it shows.
+pub fn run(start: Place, select: Option<String>) -> Result<()> {
     // Also gives the thread its apartment; drag and drop and the clipboard need it.
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
     let _queue = dispatcher()?;
@@ -415,6 +416,7 @@ pub fn run(start: Place) -> Result<()> {
         a.st.drives = places::drive_list();
         a.places();
         a.entered();
+        a.st.folder_mut().wanted = select.map(|name| (name, false));
         a.flush();
     }
     let _ = unsafe { AddClipboardFormatListener(hwnd(window)) };
