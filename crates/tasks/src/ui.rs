@@ -90,7 +90,13 @@ impl<'a, 'b> Ui<'a, 'b> {
         let ink = match (able, strong) {
             (false, _) => self.pal.faint,
             (true, Some(c)) if c == self.pal.accent => self.pal.on_accent,
-            (true, Some(_)) => if self.pal.dark && !self.st.look.contrast { smooth_shapes::color::rgb(0x101014) } else { self.pal.solid },
+            (true, Some(_)) => {
+                if self.pal.dark && !self.st.look.contrast {
+                    smooth_shapes::color::rgb(0x101014)
+                } else {
+                    self.pal.solid
+                }
+            }
             (true, None) => self.pal.text,
         };
         self.p.fill(r, SMALL, strong.filter(|_| able).unwrap_or(self.pal.track));

@@ -66,6 +66,8 @@ pub enum Act {
     Elevate,
     Confirm,
     Cancel,
+    /// A place that takes the click and does nothing.
+    Stay,
     Minimize,
     Maximize,
     Close,
