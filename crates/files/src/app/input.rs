@@ -6,7 +6,7 @@ use crate::views::{self, list};
 use crate::win::{self, Button, Ev, Keys};
 use crate::{dnd, uia};
 use files_core::layout::{thumb, thumb_drag, ROW};
-use files_core::path::{self, Place};
+use files_core::path::Place;
 use files_core::select::Mods;
 use files_core::tabs::View;
 use smooth_core::edit::TextBox;
@@ -147,7 +147,8 @@ impl App {
                 }
             }
             Ev::Close => self.close(),
-            Ev::Dropped { paths, x, y, keys } => self.dropped(paths, dip(x, y), keys),
+            Ev::Over(at) => self.over(at.map(|(x, y, keys)| (dip(x, y), keys))),
+            Ev::Dropped { paths, into, moving } => self.transfer(paths, into, moving, false),
             Ev::Ask(uia::Ask::Press(Act::Row(row))) => {
                 self.select_row(row);
                 self.open();
@@ -201,6 +202,14 @@ impl App {
         }
     }
 
+    /// The part of a row that shows, and how round its highlight is.
+    fn row_glow(&self, row: usize) -> Option<(Rect, f32)> {
+        let body = self.body_in_window();
+        let c = self.cell(row)?;
+        let top = c.y.max(body.y);
+        Some((rect(c.x, top, c.w, (c.bottom().min(body.bottom()) - top).max(0.0)), if self.st.view() == View::Grid { 10.0 } else { 8.0 }))
+    }
+
     fn highlight(&mut self) {
         // On the green button the pointer is in Windows' part, and where it was last is out of date.
         if self.mouse.on_max {
@@ -229,12 +238,8 @@ impl App {
         let shown = match under {
             Under::Spot(s) => glow(&s),
             Under::Row(row) => {
-                let body = self.body_in_window();
                 let selected = self.st.folder().keys.get(row).is_some_and(|k| self.st.folder().sel.is_selected(k));
-                self.cell(row).filter(|_| !selected).map(|c| {
-                    let top = c.y.max(body.y);
-                    (rect(c.x, top, c.w, (c.bottom().min(body.bottom()) - top).max(0.0)), if self.st.view() == View::Grid { 10.0 } else { 8.0 })
-                })
+                self.row_glow(row).filter(|_| !selected)
             }
             _ => None,
         };
@@ -503,14 +508,8 @@ impl App {
             return;
         }
         let _ = self.screen.hover(None);
-        self.flush();
-        // Its own files are not to be dropped back on the window: from search results that would move them.
-        dnd::set_target(None);
-        // Returns when they are let go; only files of one folder can be taken at once.
-        if dnd::drag_out(self.window, &paths).is_ok() {
-            self.refresh();
-        }
-        dnd::set_target(self.st.dir().map(str::to_string));
+        // Only files of one folder can be taken at once. The dragging itself starts when this is done.
+        self.out = Some(paths);
     }
 
     fn band(&mut self, at: (f32, f32)) {
@@ -605,20 +604,48 @@ impl App {
         }
     }
 
-    fn dropped(&mut self, paths: Vec<String>, at: (f32, f32), keys: Keys) {
-        // Only the folder that shows takes files.
-        let Some(dir) = self.st.dir().map(str::to_string) else { return };
-        let body = self.body_in_window();
-        if !body.contains(at.0, at.1) && !self.st.panes().card.contains(at.0, at.1) {
-            return;
+    /// The folder at a point that files can be let go on, and where to show that: a row, a place at the side, a part of the
+    /// path or a tab.
+    fn folder_at(&self, at: (f32, f32)) -> Option<(String, Rect)> {
+        if self.st.menu.is_some() {
+            return None;
         }
-        let Some(first) = paths.first() else { return };
-        let moving = dnd::moves(first, &dir, keys);
-        // A folder is not moved or copied into itself.
-        if paths.iter().any(|p| path::same(p, &dir) || dir.to_lowercase().starts_with(&format!("{}\\", p.to_lowercase()))) {
-            return;
+        match self.under(at) {
+            Under::Row(row) => {
+                self.st.folder().entry(row).filter(|e| e.is_dir())?;
+                let (r, _) = self.row_glow(row)?;
+                Some((self.st.path_of(row)?, r))
+            }
+            Under::Spot(s) => {
+                let place = match &s.act {
+                    Act::Go(place) => place,
+                    Act::TabSelect(i) => self.st.tabs.all().get(*i)?.place(),
+                    _ => return None,
+                };
+                let Place::Dir(dir) = place else { return None };
+                Some((dir.clone(), s.r))
+            }
+            _ => None,
         }
-        self.transfer(paths, dir, moving, false);
+    }
+
+    /// Files are dragged over the window: says where they would go, and shows it.
+    fn over(&mut self, at: Option<((f32, f32), Keys)>) {
+        let Some((at, keys)) = at else {
+            let _ = self.screen.band(None);
+            return dnd::set_target(None);
+        };
+        self.layout();
+        if let Some((dir, r)) = self.folder_at(at) {
+            // On a folder that cannot take them they do not go into the one around it either.
+            let fits = dnd::fits(&dir, keys);
+            let _ = self.screen.band(fits.then_some(r));
+            return dnd::set_target(fits.then_some(dir));
+        }
+        let _ = self.screen.band(None);
+        // Anywhere else they go into the folder that shows, unless they come from this window: from search results that would move them.
+        let card = self.body_in_window().contains(at.0, at.1) || self.st.panes().card.contains(at.0, at.1);
+        dnd::set_target(self.st.dir().filter(|_| card && self.out.is_none()).map(str::to_string));
     }
 
     pub(super) fn scroll_to(&mut self, to: f32, smooth: bool) {

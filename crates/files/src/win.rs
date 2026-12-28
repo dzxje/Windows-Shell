@@ -68,12 +68,13 @@ pub enum Ev {
     Drives,
     Timer,
     Close,
-    /// Files from somewhere were let go on the window.
+    /// Files are being dragged over the window, and what is held meanwhile; none when they are gone.
+    Over(Option<(i32, i32, Keys)>),
+    /// Files were let go on a folder in the window.
     Dropped {
         paths: Vec<String>,
-        x: i32,
-        y: i32,
-        keys: Keys,
+        into: String,
+        moving: bool,
     },
     /// A screen reader wants something.
     Ask(crate::uia::Ask),
@@ -138,7 +139,7 @@ pub fn set_hit(hit: Hit) {
 pub fn set_pump(pump: impl Fn() + 'static) {
     PUMP.set(Some(Rc::new(pump)));
 }
-fn pump() {
+pub fn pump() {
     // Cloned out first: what it does may bring us back here.
     let f = PUMP.with_borrow(|p| p.clone());
     if let Some(f) = f {

@@ -1,6 +1,7 @@
 //! Files dragged onto the window from other programs, and dragged out of it.
 use crate::os::util::{hwnd, text};
-use crate::win::{push, Ev, Keys};
+use crate::win::{pump, push, Ev, Keys};
+use files_core::path;
 use std::cell::{Cell, RefCell};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -14,13 +15,22 @@ const MK_ALT: u32 = 0x20;
 use windows::Win32::UI::Shell::{DragQueryFileW, SHDoDragDrop, HDROP};
 
 thread_local! {
-    /// The folder files would go to, as far as is known, for the cursor's sake.
+    /// The folder files would go to where the pointer is, for the cursor's sake.
     static INTO: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The window has said so since it was last asked.
+    static ANSWERED: Cell<bool> = const { Cell::new(false) };
+    /// What is being dragged over the window.
+    static OVER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The window says where a drop would go: none where nothing can be dropped.
 pub fn set_target(dir: Option<String>) {
     INTO.set(dir);
+    ANSWERED.set(true);
+}
+/// Whether what is being dragged over the window can go into a folder.
+pub fn fits(dir: &str, keys: Keys) -> bool {
+    OVER.with_borrow(|paths| goes(paths, dir, keys).is_some())
 }
 
 fn keys_of(k: MODIFIERKEYS_FLAGS) -> Keys {
@@ -68,25 +78,48 @@ pub fn moves(from: &str, into: &str, keys: Keys) -> bool {
     }
 }
 
+/// Whether files let go on a folder would move. None where they cannot go: into themselves, or where they already are.
+fn goes(paths: &[String], into: &str, keys: Keys) -> Option<bool> {
+    let inside = |p: &String| path::same(p, into) || into.to_lowercase().starts_with(&format!("{}\\", p.trim_end_matches('\\').to_lowercase()));
+    if paths.iter().any(inside) {
+        return None;
+    }
+    let moving = moves(paths.first()?, into, keys);
+    let home = |p: &String| path::parent(p).is_some_and(|d| path::same(&d, into));
+    (!moving || !paths.iter().all(home)).then_some(moving)
+}
+
 #[implement(IDropTarget)]
 struct Target {
     window: isize,
-    /// The drive the dragged files are on.
-    from: RefCell<Option<String>>,
-    usable: Cell<bool>,
+    /// Where the pointer was and what was held when the window was last asked.
+    last: Cell<Option<(i32, i32, Keys)>>,
 }
 
 impl Target {
+    /// Asks the window what is under the pointer. It answers before this returns, unless it is in the middle of something.
+    fn look(&self, keys: MODIFIERKEYS_FLAGS, pt: &POINTL) {
+        let mut p = POINT { x: pt.x, y: pt.y };
+        unsafe {
+            let _ = ScreenToClient(hwnd(self.window), &mut p);
+        }
+        let now = (p.x, p.y, keys_of(keys));
+        if self.last.get() != Some(now) {
+            // No answer, no target: an old one could be another folder.
+            INTO.take();
+            ANSWERED.set(false);
+            push(Ev::Over(Some(now)));
+            pump();
+            self.last.set(ANSWERED.get().then_some(now));
+        }
+    }
     fn effect(&self, keys: MODIFIERKEYS_FLAGS, out: *mut DROPEFFECT) {
         if out.is_null() {
             return;
         }
         let allowed = unsafe { *out };
-        let from = self.from.borrow();
-        let want = INTO.with_borrow(|into| match (from.as_deref(), into.as_deref()) {
-            (Some(f), Some(t)) if self.usable.get() => Some(if moves(f, t, keys_of(keys)) { DROPEFFECT_MOVE } else { DROPEFFECT_COPY }),
-            _ => None,
-        });
+        let want = INTO.with_borrow(|into| OVER.with_borrow(|paths| goes(paths, into.as_deref()?, keys_of(keys))));
+        let want = want.map(|moving| if moving { DROPEFFECT_MOVE } else { DROPEFFECT_COPY });
         let got = match want {
             Some(e) if allowed.0 & e.0 != 0 => e,
             Some(_) if allowed.0 & DROPEFFECT_COPY.0 != 0 => DROPEFFECT_COPY,
@@ -94,34 +127,43 @@ impl Target {
         };
         unsafe { *out = got };
     }
+    fn left(&self) {
+        OVER.take();
+        INTO.take();
+        self.last.take();
+        push(Ev::Over(None));
+    }
 }
 
 impl IDropTarget_Impl for Target_Impl {
-    fn DragEnter(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
-        let paths = data.as_ref().map(files).unwrap_or_default();
-        self.usable.set(!paths.is_empty());
-        self.from.replace(paths.first().cloned());
+    fn DragEnter(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+        OVER.set(data.as_ref().map(files).unwrap_or_default());
+        self.last.take();
+        self.look(keys, pt);
         self.effect(keys, effect);
         Ok(())
     }
-    fn DragOver(&self, keys: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+    fn DragOver(&self, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+        self.look(keys, pt);
         self.effect(keys, effect);
         Ok(())
     }
     fn DragLeave(&self) -> Result<()> {
-        self.usable.set(false);
+        self.left();
+        pump();
         Ok(())
     }
     fn Drop(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
-        let paths = data.as_ref().map(files).unwrap_or_default();
+        OVER.set(data.as_ref().map(files).unwrap_or_default());
+        // Asked once more, as the list may have changed under a pointer that stood still.
+        self.last.take();
+        self.look(keys, pt);
         self.effect(keys, effect);
-        if !effect.is_null() && unsafe { *effect } != DROPEFFECT_NONE && !paths.is_empty() {
-            let mut p = POINT { x: pt.x, y: pt.y };
-            unsafe {
-                let _ = ScreenToClient(hwnd(self.window), &mut p);
-            }
-            push(Ev::Dropped { paths, x: p.x, y: p.y, keys: keys_of(keys) });
+        let into = INTO.with_borrow(|into| into.clone());
+        if let Some(into) = into.filter(|_| !effect.is_null() && unsafe { *effect } != DROPEFFECT_NONE) {
+            push(Ev::Dropped { paths: OVER.take(), into, moving: unsafe { *effect } == DROPEFFECT_MOVE });
         }
+        self.left();
         // We move the files ourselves, later. A source told "move" would delete them now.
         if !effect.is_null() && unsafe { *effect } == DROPEFFECT_MOVE {
             unsafe { *effect = DROPEFFECT_NONE };
@@ -132,7 +174,7 @@ impl IDropTarget_Impl for Target_Impl {
 
 /// The thread must have called `OleInitialize`.
 pub fn register(window: isize) -> Result<()> {
-    let target: IDropTarget = Target { window, from: RefCell::new(None), usable: Cell::new(false) }.into();
+    let target: IDropTarget = Target { window, last: Cell::new(None) }.into();
     unsafe { RegisterDragDrop(hwnd(window), &target) }
 }
 pub fn revoke(window: isize) {
@@ -161,5 +203,22 @@ mod tests {
         assert!(moves(r"C:\a\x", r"D:\b", Keys { shift: true, ..none }));
         assert!(moves(r"\\s\sh\a", r"\\S\SH\b", none));
         assert!(!moves(r"\\s\sh\a", r"\\s\other", none));
+    }
+    #[test]
+    fn nothing_goes_into_itself_or_where_it_already_is() {
+        let none = Keys { ctrl: false, shift: false, alt: false };
+        let ctrl = Keys { ctrl: true, ..none };
+        let of = |p: &[&str], into: &str, k: Keys| goes(&p.iter().map(|p| p.to_string()).collect::<Vec<_>>(), into, k);
+        assert_eq!(of(&[r"C:\a\x.txt"], r"C:\a\b", none), Some(true));
+        assert_eq!(of(&[r"C:\a\x.txt"], r"C:\a\b", ctrl), Some(false));
+        assert_eq!(of(&[r"C:\a\x.txt"], r"D:\b", none), Some(false));
+        // Dragged along with the folder it is let go on, or into one of its own.
+        assert_eq!(of(&[r"C:\a\x.txt", r"C:\a\B"], r"C:\a\b", none), None);
+        assert_eq!(of(&[r"C:\a"], r"C:\a\b\c", ctrl), None);
+        assert_eq!(of(&[r"C:\a"], r"C:\ab", none), Some(true));
+        // Already there: nothing to move, but a copy can be made.
+        assert_eq!(of(&[r"C:\a\x.txt"], r"c:\A", none), None);
+        assert_eq!(of(&[r"C:\a\x.txt"], r"C:\a", ctrl), Some(false));
+        assert_eq!(of(&[], r"C:\a", none), None);
     }
 }

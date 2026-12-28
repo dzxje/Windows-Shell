@@ -6,6 +6,9 @@ Its window buttons are three round ones at the left, as on a Mac (`crates/window
 green one still offers Windows' snap layouts. The look is quiet: what is chosen has a soft tint of the accent, and hairlines stand
 where there were boxes.
 
+Files can be dragged onto a folder in the list, a place at the side, a part of the path or a tab, in the same window or another, and to and
+from other programs. As in Explorer they move within a drive and are copied across drives; Ctrl copies, Shift moves, Esc gives up.
+
 ## Rules
 
 1. **Never lose a file.** Copying, moving, deleting and renaming go through Windows' own engine (`IFileOperation`), with undo. Nothing here

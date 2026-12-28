@@ -77,6 +77,8 @@ pub struct App {
     /// Jobs that paste what was cut.
     cut_jobs: HashSet<u64>,
     mouse: input::Mouse,
+    /// The user is dragging these files out of the window, or is about to.
+    out: Option<Vec<String>>,
 }
 
 impl App {
@@ -106,6 +108,7 @@ impl App {
             undo: Stack::new(50),
             cut_jobs: HashSet::new(),
             mouse: input::Mouse::default(),
+            out: None,
         })
     }
 
@@ -311,7 +314,6 @@ impl App {
             }
         }
         win::set_hit(hit);
-        dnd::set_target(self.st.dir().map(str::to_string));
         let rows = self.row_spots();
         let f = self.st.folder();
         let focus = f.sel.focused().and_then(|k| f.keys.iter().position(|x| x == k)).map(Act::Row);
@@ -354,6 +356,9 @@ impl App {
 
     /// Saves what is remembered and ends the window; refuses while files are being worked on.
     fn close(&mut self) {
+        if self.out.is_some() {
+            return;
+        }
         if !self.st.jobs.is_empty() {
             self.say(w(self.st.lang()).busy, false);
             return;
@@ -434,8 +439,18 @@ pub fn run(start: Place, select: Option<String>) -> Result<()> {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        if let Ok(mut a) = app.try_borrow_mut() {
+        let out = app.try_borrow_mut().ok().and_then(|mut a| {
             a.drain();
+            a.out.clone()
+        });
+        if let Some(paths) = out {
+            // Returns when they are let go. Until then the program goes on through the pump, and shows what they are over.
+            let _ = dnd::drag_out(window, &paths);
+            let mut a = app.borrow_mut();
+            a.drain();
+            a.out = None;
+            a.refresh();
+            a.flush();
         }
     }
     // Let go of everything while the apartment and the queue are still there.
