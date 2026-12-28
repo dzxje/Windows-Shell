@@ -1,6 +1,6 @@
 //! Our other programs: where they are, whether they run, and asking them to do something.
 use settings::config::{Change, FilesConfig};
-use settings::facts::{autostart, pick_shell, program_of, version_of, Parts, Program};
+use settings::facts::{autostart, autostart_name, pick_shell, program_of, version_of, Parts, Program};
 use smooth_platform::util;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -174,19 +174,25 @@ pub fn shell_settings() -> Done {
     shell(&path, Some(&run)).spawn().map(drop).map_err(|e| not(e.to_string()))
 }
 
-/// Through the shell's own code, and then read back from the registry.
+/// Writes what the shell's own switch writes, because not every copy can be asked to, and then reads it back.
 pub fn set_autostart(on: bool) -> Done {
-    let not = || failed("Không đổi được việc khởi động cùng Windows. Hãy đổi trong cài đặt của Barely.", "Starting with Windows could not be changed. Change it in Barely's settings.", "");
-    let run = running();
-    let path = shell_path(run.as_ref()).ok_or_else(not)?;
-    let mut c = shell(&path, run.as_ref());
-    c.args(["--autostart", if on { "on" } else { "off" }]);
-    // A copy that is too old for this ends with an error, and the registry says what is so.
-    let ok = util::output_of(&mut c, Duration::from_secs(10)).is_some_and(|o| o.1);
-    if ok && autostarts() == on {
+    let not = |why: String| failed("Không đổi được việc khởi động cùng Windows. Hãy đổi trong cài đặt của Barely.", "Starting with Windows could not be changed. Change it in Barely's settings.", why);
+    // Which one to start has to be known before anything is taken away.
+    let entry = match on {
+        true => Some(shell_path(running().as_ref()).ok_or_else(|| not(String::new()))?),
+        false => None,
+    };
+    for (name, _) in SHELLS {
+        util::reg_delete(HKEY_CURRENT_USER, APPROVED, name);
+        util::reg_delete(HKEY_CURRENT_USER, RUN, name);
+    }
+    if let Some(path) = entry {
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, autostart_name(&path), &format!("\"{path}\"")).map_err(|e| not(e.message()))?;
+    }
+    if autostarts() == on {
         Ok(())
     } else {
-        Err(not())
+        Err(not(String::new()))
     }
 }
 
@@ -259,5 +265,35 @@ pub fn change_files(change: Change) -> Done {
         Ok(())
     } else {
         Err(not(String::new()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Only on the build machine: it changes what starts with Windows.
+    #[test]
+    fn the_switch_writes_what_the_shell_reads() {
+        if std::env::var_os("GITHUB_ACTIONS").is_none() {
+            return;
+        }
+        let dir = local().unwrap().join(r"Programs\Barely");
+        let exe = dir.join("barely.exe");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&exe, "not a program").unwrap();
+        // An entry under the earlier name gives way.
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, "Smooth", r"C:\gone\smooth.exe").unwrap();
+        assert!(set_autostart(true).is_ok() && autostarts());
+        assert_eq!(util::reg_text(HKEY_CURRENT_USER, RUN, "Barely"), Some(format!("\"{}\"", exe.display())));
+        assert_eq!(util::reg_text(HKEY_CURRENT_USER, RUN, "Smooth"), None);
+        assert!(set_autostart(false).is_ok() && !autostarts());
+        assert_eq!(util::reg_text(HKEY_CURRENT_USER, RUN, "Barely"), None);
+        std::fs::remove_file(&exe).unwrap();
+        let _ = std::fs::remove_dir(&dir);
+        // Without a shell nothing is taken away.
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, "Smooth", r"C:\gone\smooth.exe").unwrap();
+        assert!(set_autostart(true).is_err());
+        assert!(util::reg_text(HKEY_CURRENT_USER, RUN, "Smooth").is_some());
+        util::reg_delete(HKEY_CURRENT_USER, RUN, "Smooth");
     }
 }

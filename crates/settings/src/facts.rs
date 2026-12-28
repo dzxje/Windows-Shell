@@ -86,6 +86,16 @@ pub fn autostart(run: Option<&str>, approved: Option<&[u8]>) -> bool {
     !off && run.is_some()
 }
 
+/// The name its entry has to have. A copy called smooth.exe may be from before the new name and know only the old one; later ones know both.
+pub fn autostart_name(path: &str) -> &'static str {
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    if file.eq_ignore_ascii_case("smooth.exe") {
+        "Smooth"
+    } else {
+        "Barely"
+    }
+}
+
 /// Which `barely.exe` to speak to: the one that is running, or else the first of the installed ones that is there.
 /// Only one is ever used, so that a second copy is never started beside another.
 pub fn pick_shell(running: Option<String>, installed: &[Option<String>], there: impl Fn(&str) -> bool) -> Option<String> {
@@ -122,6 +132,8 @@ mod tests {
         assert!(autostart(Some("x"), Some(&[2, 0, 0])));
         assert!(!autostart(Some("x"), Some(&[3, 0, 0])));
         assert!(!autostart(None, None));
+        assert_eq!(autostart_name(r"C:\Programs\Smooth\Smooth.exe"), "Smooth");
+        assert_eq!(autostart_name(r"C:\Smooth\barely.exe"), "Barely");
     }
     #[test]
     fn the_running_copy_wins() {
