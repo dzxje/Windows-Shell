@@ -208,13 +208,14 @@ pub fn extract(zip: &str, into: &str, cancelled: &AtomicBool) -> Done<String> {
         // Two entries of one name: the second must not write over the first.
         let mut file = OpenOptions::new().write(true).create_new(true).share_mode(0).open(&to)?;
         copy(&mut e, &mut file, cancelled)?;
+        if let Some(mark) = &foreign {
+            // Disks that can't keep the note (FAT) have no such stream. The note counts as a change, so the date comes after it.
+            drop(file);
+            let _ = std::fs::write(origin(&to), mark);
+            file = OpenOptions::new().write(true).open(&to)?;
+        }
         if let Some(t) = e.last_modified() {
             set_time(&file, t);
-        }
-        drop(file);
-        if let Some(mark) = &foreign {
-            // Disks that can't keep the note (FAT) have no such stream.
-            let _ = std::fs::write(origin(&to), mark);
         }
     }
     Ok(folder.to_string_lossy().into_owned())
