@@ -18,9 +18,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      # actions/checkout makes a SHA-1 repository, and this one uses SHA-256.
+      - name: Get the code
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
       - name: The tag, the program and the changelog agree
         run: |
           v="${TAG#v}"
@@ -51,9 +55,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      # actions/checkout makes a SHA-1 repository, and this one uses SHA-256.
+      - name: Get the code
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/download-artifact@v4
         with:
           name: release
@@ -65,4 +73,4 @@ jobs:
         with:
           subject-path: out/smooth.exe
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt --verify-tag --title "Smooth ${TAG#v}" --notes-file out/notes.md
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/smooth.exe out/SHA256SUMS.txt --verify-tag --title "Smooth ${TAG#v}" --notes-file out/notes.md
