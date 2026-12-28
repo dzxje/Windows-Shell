@@ -49,12 +49,18 @@ jobs:
           git checkout -q --detach FETCH_HEAD
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p setup
-      - run: target\release\smooth.exe --version
+      - name: It gives its name, and the earlier one to copies that try it as an update
+        shell: bash
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          test "$(target/release/barely.exe --version | tr -d '\r')" = "Barely $v"
+          cp target/release/barely.exe smooth.new.exe
+          test "$(./smooth.new.exe --version | tr -d '\r')" = "Smooth $v"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-shell-x64
           path: |
-            target/release/smooth.exe
+            target/release/barely.exe
             target/release/files.exe
             target/release/tasks.exe
             target/release/settings.exe
@@ -65,7 +71,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $pkg = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pkg"
-          Copy-Item target/release/smooth.exe, target/release/files.exe, target/release/tasks.exe, target/release/settings.exe, target/release/setup.exe $pkg
+          Copy-Item target/release/barely.exe, target/release/files.exe, target/release/tasks.exe, target/release/settings.exe, target/release/setup.exe $pkg
           $dir = "$env:LOCALAPPDATA\Programs\WindowsShell"
           $classes = 'Software\Classes'
           $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
@@ -94,7 +100,7 @@ jobs:
 
           Run "$pkg\setup.exe" '--install', '--quiet'
           Run "$pkg\setup.exe" '--install', '--quiet'
-          foreach ($f in 'smooth.exe', 'files.exe', 'tasks.exe', 'settings.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
+          foreach ($f in 'barely.exe', 'files.exe', 'tasks.exe', 'settings.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
           Same $before (Snapshot)
 
           Run "$dir\files.exe" '--is-default' 1
@@ -119,7 +125,7 @@ jobs:
           if (Test-Path $dir) { throw "$dir is left: $(Get-ChildItem $dir)" }
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell') { throw 'The entry is left' }
           if (Test-Path "$env:LOCALAPPDATA\WindowsShell") { throw 'The record is left' }
-          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Smooth.lnk', 'Files.lnk', 'Tệp.lnk'
+          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Barely.lnk', 'Files.lnk', 'Tệp.lnk'
           if ($links) { throw "Shortcuts are left: $links" }
           reg delete "HKCU\$classes\Directory\shell" /ve /f | Out-Null
       # The pictures come from the program's own off-screen renderer. Optional: a machine without the graphics parts must not fail the release.
@@ -128,7 +134,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path demo | Out-Null
-          $exe = (Resolve-Path 'target/release/smooth.exe').Path
+          $exe = (Resolve-Path 'target/release/barely.exe').Path
           # Each entry: view, file name, then the options of --render.
           $renders = @(
             @('bar', 'bar-dark-vi.png', 'vi', 'scale=2'),

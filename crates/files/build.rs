@@ -1,9 +1,9 @@
 //! Gives the program its icon, its manifest and what Explorer says about it.
 fn main() {
     println!("cargo:rerun-if-changed=res");
-    println!("cargo:rerun-if-changed=../shell/res/smooth.ico");
+    println!("cargo:rerun-if-changed=../shell/res/barely.ico");
     let mut r = winresource::WindowsResource::new();
-    r.set_icon("../shell/res/smooth.ico")
+    r.set_icon("../shell/res/barely.ico")
         .set_manifest_file("res/files.manifest")
         .set("ProductName", "Smooth Files")
         .set("FileDescription", "Smooth Files")

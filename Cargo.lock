@@ -52,7 +52,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "files"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "files-core",
  "smooth-compose",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "files-core"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "smooth-shapes",
 ]
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "settings"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "files-core",
  "smooth-compose",
@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "setup"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "smooth-platform",
  "takeover",
@@ -276,7 +276,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -297,11 +297,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 
 [[package]]
 name = "smooth-platform"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "smooth-core",
  "windows",
@@ -311,14 +311,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "serde_json",
  "smooth-compose",
@@ -355,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "takeover"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "tasks"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "smooth-compose",
  "smooth-shapes",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "tasks-core"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 
 [[package]]
 name = "tokio"
@@ -514,7 +514,7 @@ dependencies = [
 
 [[package]]
 name = "window"
-version = "0.6.0-vi.6"
+version = "0.6.0-vi.7"
 dependencies = [
  "smooth-compose",
  "smooth-shapes",

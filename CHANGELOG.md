@@ -1,7 +1,18 @@
 # Changes
 
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+those who use Barely: what they will notice, in plain words.
+
+## 0.6.0-vi.7
+
+### Smooth is now called Barely
+
+- The new name is everywhere you look: in the program, in Installed apps, in the Start menu and on the web page. Nothing else about it changes.
+- If you had it as Smooth, it updates itself as always and keeps your settings, lists, calendars and shortcuts. They stay in their folder,
+  `%LOCALAPPDATA%\Smooth`, and starting with Windows stays as you left it.
+- The file to download is now `barely.exe`. The release also has `smooth.exe`. It is the same program, only there so that older copies find
+  their update.
+- Barely is still made from [Smooth by fursonek](https://github.com/fursonek/smooth), under the same licence. The new name keeps the two apart.
 
 ## 0.6.0-vi.6
 
@@ -97,7 +108,7 @@ build.
 
 **To start:** download `smooth.exe`, open a terminal in that folder and run `.\smooth.exe --try`. It then runs beside your taskbar and hides
 nothing. `.\smooth.exe --quit` ends it, and `.\smooth.exe --restore` brings the Windows taskbar back should it ever be missing. More in
-[Getting started](https://github.com/dzxje/smooth/blob/main/docs/GETTING-STARTED.md).
+[Getting started](https://github.com/dzxje/barely/blob/main/docs/GETTING-STARTED.md).
 
 Needs Windows 11, 64-bit. The source is this repository at the tag `v0.5.0-vi.1`, under the GNU GPL, version 3.
 
