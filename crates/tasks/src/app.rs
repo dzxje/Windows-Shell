@@ -305,9 +305,9 @@ impl App {
                 let Some(r) = self.st.row() else { return };
                 let (ids, title, critical) = (r.ids.clone(), r.title.clone(), r.critical);
                 let system = self.st.procs.iter().any(|p| p.kind == Kind::Windows && ids.contains(&p.id));
-                if critical || system {
+                if critical || system || ids.len() > 1 {
                     self.st.focus = Some(Act::Cancel);
-                    self.st.ask = Some(Ask { title, ids, critical });
+                    self.st.ask = Some(Ask { title, ids, critical, system });
                 } else {
                     self.order(Order::End(ids));
                 }
@@ -422,7 +422,7 @@ impl App {
                     self.order(Order::Startup);
                 }
             }
-            VK_DELETE if list => self.act(Act::End),
+            VK_DELETE if list && !self.st.typing => self.act(Act::End),
             VK_UP if list => self.step(-1),
             VK_DOWN if list => self.step(1),
             VK_HOME if list && !self.st.typing => self.step(isize::MIN / 2),
@@ -459,6 +459,7 @@ impl App {
         };
         let (i, k) = all[to as usize].clone();
         self.st.chosen = Some(k);
+        self.st.typing = false;
         let (y, h) = processes::place(&self.st.rows, i);
         if y < self.st.scroll {
             self.scroll_to(y);

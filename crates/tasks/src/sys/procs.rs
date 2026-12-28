@@ -239,7 +239,7 @@ impl Sampler {
                 Kind::Windows
             } else if app_pids.contains(&r.id.pid) {
                 Kind::App
-            } else if self.in_windows_dir(&meta.path) || (meta.path.is_empty() && r.session == 0) {
+            } else if self.in_windows_dir(&meta.path) || meta.path.is_empty() {
                 Kind::Windows
             } else {
                 Kind::Background

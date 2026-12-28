@@ -26,7 +26,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let mut st = demo::state(!has("light"), if has("en") { Lang::En } else { Lang::Vi }, page);
         if name == "question" {
-            st.ask = st.rows.iter().find(|r| r.critical && !r.title.is_empty()).map(|r| Ask { title: r.title.clone(), ids: r.ids.clone(), critical: true });
+            st.ask = st.rows.iter().find(|r| r.critical && !r.title.is_empty()).map(|r| Ask { title: r.title.clone(), ids: r.ids.clone(), critical: true, system: true });
         }
         let gfx = Gfx::new()?;
         // The first call only starts the collection.

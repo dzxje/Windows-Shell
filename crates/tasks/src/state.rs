@@ -80,6 +80,8 @@ pub struct Ask {
     pub ids: Vec<Id>,
     /// Windows stops when this ends.
     pub critical: bool,
+    /// Belongs to Windows; otherwise it is asked because there are several.
+    pub system: bool,
 }
 
 /// The past of every chart: percent, or bytes per second.

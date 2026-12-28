@@ -28,7 +28,20 @@ pub fn create(title: &str) -> Result<HWND> {
         if RegisterClassW(&class) == 0 {
             return Err(Error::from_thread());
         }
-        let h = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, class.lpszClassName, &HSTRING::from(title), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, Some(module), None)?;
+        let h = CreateWindowExW(
+            WS_EX_NOREDIRECTIONBITMAP,
+            class.lpszClassName,
+            &HSTRING::from(title),
+            WS_OVERLAPPEDWINDOW & !WS_SYSMENU,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            100,
+            100,
+            None,
+            None,
+            Some(module),
+            None,
+        )?;
         let k = scale(h);
         let mut at = RECT::default();
         GetWindowRect(h, &mut at)?;

@@ -4,6 +4,7 @@ use crate::ui::{self, Ui};
 use smooth_compose::Align;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
+use tasks_core::text::Lang;
 
 pub const BAR: f32 = 44.0;
 const CAPTION_W: f32 = 46.0;
@@ -166,12 +167,17 @@ fn draw_ask(ui: &mut Ui, area: Rect, ask: &Ask) {
     ui.spot(area, 0.0, Act::Cancel, close_name);
 
     let head = format!("{} {}?", ui.t("Kết thúc", "End"), ask.title);
+    let several = match ui.st.lang {
+        Lang::Vi => format!("{} tiến trình sẽ kết thúc cùng lúc. Những gì chưa lưu trong đó sẽ mất.", ask.ids.len()),
+        Lang::En => format!("{} processes end at once. What is not saved in them is lost.", ask.ids.len()),
+    };
     let body = if ask.critical {
         ui.t("Windows cần tiến trình này. Máy sẽ dừng ngay lập tức và bạn mất những gì chưa lưu.", "Windows needs this process. The computer stops at once and you lose what was not saved.")
-    } else {
+    } else if ask.system {
         ui.t("Tiến trình này thuộc về Windows. Kết thúc nó có thể làm một phần của Windows ngừng chạy.", "This process belongs to Windows. Ending it can stop a part of Windows.")
+    } else {
+        &several
     };
-
     let card_w = 420.0_f32.min((area.w - 32.0).max(0.0));
     let inner_w = (card_w - 48.0).max(0.0);
     let body_h = ui.p.height(body, 13.0, 400, inner_w).ceil() + 2.0;
