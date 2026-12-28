@@ -13,8 +13,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
-const SMOOTH: &str = "Smooth";
+const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+/// The shell's name in the registry and as a folder, and its file. Installed on its own, later ones are called Barely.
+const SHELLS: [(&str, &str); 2] = [("Smooth", "smooth.exe"), ("Barely", "barely.exe")];
 
 fn local() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from)
@@ -51,14 +52,13 @@ fn running() -> Option<Running> {
 /// The one `smooth.exe` that everything here speaks to.
 fn smooth_path(running: Option<&Running>) -> Option<String> {
     let text = |key: &str, name: &str| util::reg_text(HKEY_CURRENT_USER, key, name).filter(|s| !s.is_empty());
-    let join = |dir: PathBuf| dir.join("smooth.exe").to_string_lossy().into_owned();
-    let candidates = [
-        text(RUN, SMOOTH).map(|c| program_of(&c).to_string()),
-        text(UNINSTALL, "InstallLocation").map(|p| join(p.into())),
-        local().map(|l| join(l.join(r"Programs\Smooth"))),
-        beside().map(join),
-        installed().map(join),
-    ];
+    let join = |dir: PathBuf, exe: &str| dir.join(exe).to_string_lossy().into_owned();
+    let mut candidates: Vec<Option<String>> = SHELLS.iter().map(|(name, _)| text(RUN, name).map(|c| program_of(&c).to_string())).collect();
+    for (name, exe) in SHELLS {
+        candidates.push(text(&format!(r"{UNINSTALL}\{name}"), "InstallLocation").map(|p| join(p.into(), exe)));
+        candidates.push(local().map(|l| join(l.join("Programs").join(name), exe)));
+    }
+    candidates.extend([beside(), installed()].map(|d| d.map(|d| join(d, "smooth.exe"))));
     pick_smooth(running.and_then(|r| r.path.clone()), &candidates, |p| Path::new(p).is_file())
 }
 
@@ -96,8 +96,10 @@ impl Versions {
 }
 
 fn autostarts() -> bool {
-    let run = util::reg_text(HKEY_CURRENT_USER, RUN, SMOOTH);
-    autostart(run.as_deref(), util::reg_bytes(HKEY_CURRENT_USER, APPROVED, SMOOTH).as_deref())
+    SHELLS.iter().any(|(name, _)| {
+        let run = util::reg_text(HKEY_CURRENT_USER, RUN, name);
+        autostart(run.as_deref(), util::reg_bytes(HKEY_CURRENT_USER, APPROVED, name).as_deref())
+    })
 }
 
 pub fn read(versions: &mut Versions) -> Parts {

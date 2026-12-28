@@ -12,8 +12,9 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 
 const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell";
-/// Where the shell puts itself when installed on its own, and how it starts with Windows.
-const SMOOTH_ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
+/// The shell when installed on its own: the name it has in the registry and as a folder, and its file. Later ones are called Barely.
+const SHELLS: [(&str, &str); 2] = [(SMOOTH, "smooth.exe"), ("Barely", "barely.exe")];
+const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const SMOOTH: &str = "Smooth";
@@ -53,17 +54,19 @@ fn at(path: &Path, e: impl std::fmt::Display) -> String {
 fn other_smooth(ours: &Path, beside: Option<&Path>) -> Option<String> {
     let dir = ours.to_string_lossy();
     let mut found: Vec<String> = Vec::new();
-    if let Some(place) = util::reg_text(HKEY_CURRENT_USER, SMOOTH_ENTRY, "InstallLocation").filter(|p| !p.is_empty()) {
-        found.push(Path::new(&place).join("smooth.exe").to_string_lossy().into_owned());
-    }
-    if let Ok(local) = var("LOCALAPPDATA") {
-        found.push(local.join(r"Programs\Smooth\smooth.exe").to_string_lossy().into_owned());
-    }
-    if let Some(command) = util::reg_text(HKEY_CURRENT_USER, RUN, SMOOTH) {
-        found.push(program_of(&command).to_string());
+    for (name, exe) in SHELLS {
+        if let Some(place) = util::reg_text(HKEY_CURRENT_USER, &format!(r"{UNINSTALL}\{name}"), "InstallLocation").filter(|p| !p.is_empty()) {
+            found.push(Path::new(&place).join(exe).to_string_lossy().into_owned());
+        }
+        if let Ok(local) = var("LOCALAPPDATA") {
+            found.push(local.join("Programs").join(name).join(exe).to_string_lossy().into_owned());
+        }
+        if let Some(command) = util::reg_text(HKEY_CURRENT_USER, RUN, name) {
+            found.push(program_of(&command).to_string());
+        }
     }
     found.retain(|p| Path::new(p).is_file());
-    found.extend(running::all().into_iter().filter(|p| p.name() == "smooth.exe").map(|p| p.path));
+    found.extend(running::all().into_iter().filter(|p| SHELLS.iter().any(|s| s.1 == p.name())).map(|p| p.path));
     found.into_iter().find(|p| !inside(p, &dir) && !beside.is_some_and(|b| same(Path::new(p), &b.join("smooth.exe"))))
 }
 
