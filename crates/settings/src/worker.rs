@@ -15,9 +15,9 @@ pub enum Order {
     Machine,
     /// The programs, the settings of Tệp and the colours.
     Read,
-    SmoothStart,
-    SmoothQuit,
-    SmoothSettings,
+    ShellStart,
+    ShellQuit,
+    ShellSettings,
     Autostart(bool),
     Open(&'static str),
     Default(bool),
@@ -109,15 +109,15 @@ fn serve(inbox: Receiver<Order>, to: &Tell) {
         match order {
             Order::Machine => to.tell(News::Machine(machine::read())),
             Order::Read => read(&mut versions),
-            Order::SmoothStart => {
-                outcome(parts::start_smooth());
+            Order::ShellStart => {
+                outcome(parts::start_shell());
                 read(&mut versions);
             }
-            Order::SmoothQuit => {
-                outcome(parts::quit_smooth());
+            Order::ShellQuit => {
+                outcome(parts::quit_shell());
                 read(&mut versions);
             }
-            Order::SmoothSettings => outcome(parts::smooth_settings()),
+            Order::ShellSettings => outcome(parts::shell_settings()),
             Order::Autostart(on) => {
                 outcome(parts::set_autostart(on));
                 read(&mut versions);

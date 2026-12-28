@@ -12,12 +12,12 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 
 const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell";
-/// The shell when installed on its own: the name it has in the registry and as a folder, and its file. Later ones are called Barely.
-const SHELLS: [(&str, &str); 2] = [(SMOOTH, "smooth.exe"), ("Barely", "barely.exe")];
+/// The shell when installed on its own: the name it has in the registry and as a folder, and its file. Up to 0.6.0-vi.6 it was called Smooth.
+const SHELLS: [(&str, &str); 2] = [("Barely", SHELL), ("Smooth", "smooth.exe")];
+const SHELL: &str = "barely.exe";
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const SMOOTH: &str = "Smooth";
 
 /// What to say at the end, and the exit code.
 pub struct Done {
@@ -51,7 +51,7 @@ fn at(path: &Path, e: impl std::fmt::Display) -> String {
 
 /// A separate installation of the shell, or a copy of it running from elsewhere: where it is. The one lying beside this
 /// installer is not another, it is the one to install.
-fn other_smooth(ours: &Path, beside: Option<&Path>) -> Option<String> {
+fn other_shell(ours: &Path, beside: Option<&Path>) -> Option<String> {
     let dir = ours.to_string_lossy();
     let mut found: Vec<String> = Vec::new();
     for (name, exe) in SHELLS {
@@ -67,7 +67,7 @@ fn other_smooth(ours: &Path, beside: Option<&Path>) -> Option<String> {
     }
     found.retain(|p| Path::new(p).is_file());
     found.extend(running::all().into_iter().filter(|p| SHELLS.iter().any(|s| s.1 == p.name())).map(|p| p.path));
-    found.into_iter().find(|p| !inside(p, &dir) && !beside.is_some_and(|b| same(Path::new(p), &b.join("smooth.exe"))))
+    found.into_iter().find(|p| !inside(p, &dir) && !beside.is_some_and(|b| same(Path::new(p), &b.join(SHELL))))
 }
 
 fn same(a: &Path, b: &Path) -> bool {
@@ -127,7 +127,7 @@ fn replace(from: &Path, to: &Path) -> Result<(), String> {
 
 fn register(dir: &Path, list: &Installed) -> Result<(), String> {
     let setup = dir.join(SETUP).to_string_lossy().into_owned();
-    let icon = ["files.exe", "smooth.exe"].iter().map(|n| dir.join(n)).find(|p| p.is_file()).unwrap_or_else(|| dir.join(SETUP));
+    let icon = ["files.exe", SHELL].iter().map(|n| dir.join(n)).find(|p| p.is_file()).unwrap_or_else(|| dir.join(SETUP));
     let size: u64 = list.files.iter().filter_map(|n| dir.join(n).metadata().ok()).map(|m| m.len() / 1024).sum();
     let text = [
         ("DisplayName", "Windows Shell".to_string()),
@@ -154,8 +154,8 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
     let source = me.parent().ok_or("no folder")?.to_path_buf();
     // Run from the installed copy there is nothing to copy, only shortcuts and the entry to set right.
     let in_place = inside(&me.to_string_lossy(), &dir.to_string_lossy());
-    let other = other_smooth(&dir, (!in_place).then_some(source.as_path()));
-    let payload: Vec<&Program> = PROGRAMS.iter().filter(|p| !in_place && source.join(p.exe).is_file() && !(p.exe == "smooth.exe" && other.is_some())).collect();
+    let other = other_shell(&dir, (!in_place).then_some(source.as_path()));
+    let payload: Vec<&Program> = PROGRAMS.iter().filter(|p| !in_place && source.join(p.exe).is_file() && !(p.exe == SHELL && other.is_some())).collect();
     if !in_place && !PROGRAMS.iter().any(|p| source.join(p.exe).is_file()) {
         return Err(
             w.say("Không thấy chương trình nào bên cạnh setup.exe. Hãy giải nén toàn bộ tệp zip rồi chạy lại.", "There is no program beside setup.exe. Extract the whole zip file and run it again.")
@@ -164,7 +164,7 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
     std::fs::create_dir_all(&dir).map_err(|e| at(&dir, e))?;
 
     let names: Vec<String> = payload.iter().map(|p| p.exe.to_string()).collect();
-    let was_running = running::within(&dir).iter().any(|p| p.name() == "smooth.exe") && names.iter().any(|n| n == "smooth.exe");
+    let was_running = running::within(&dir).iter().any(|p| p.name() == SHELL) && names.iter().any(|n| n == SHELL);
     // Those that will not close keep running from the renamed file.
     running::close(&dir, &names);
 
@@ -180,8 +180,8 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
             }
         }
         // The copy tried out from beside this installer makes room for the installed one.
-        if names.iter().any(|n| n == "smooth.exe") {
-            running::close(&source, &["smooth.exe".to_string()]);
+        if names.iter().any(|n| n == SHELL) {
+            running::close(&source, &[SHELL.to_string()]);
         }
     }
 
@@ -202,7 +202,7 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
     let menu = start_menu()?;
     let mut links = Vec::new();
     for p in &PROGRAMS {
-        if list.files.contains(p.exe) && dir.join(p.exe).is_file() && !(p.exe == "smooth.exe" && other.is_some()) {
+        if list.files.contains(p.exe) && dir.join(p.exe).is_file() && !(p.exe == SHELL && other.is_some()) {
             links.push((p.link(vi), dir.join(p.exe)));
         }
     }
@@ -229,8 +229,8 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
 
     if let Some(path) = &other {
         notes.push(w.say(
-            &format!("Smooth đã có sẵn ở {path}: giữ nguyên bản đó và cài đặt của nó, không cài thêm."),
-            &format!("Smooth is already at {path}: that copy and its settings are left alone, and no other is installed."),
+            &format!("Barely đã có sẵn ở {path}: giữ nguyên bản đó và cài đặt của nó, không cài thêm."),
+            &format!("Barely is already at {path}: that copy and its settings are left alone, and no other is installed."),
         ));
     }
     if o.default_files {
@@ -238,8 +238,8 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
         takeover::make_default(&files.to_string_lossy())
             .map_err(|e| w.say(&format!("Đã cài xong, nhưng không đặt được Tệp để mở thư mục: {e}"), &format!("Installed, but folders could not be set to open with Files: {e}")))?;
     }
-    let shell = dir.join("smooth.exe");
-    if other.is_none() && (was_running || (!o.quiet && !in_place && names.iter().any(|n| n == "smooth.exe"))) {
+    let shell = dir.join(SHELL);
+    if other.is_none() && (was_running || (!o.quiet && !in_place && names.iter().any(|n| n == SHELL))) {
         if let Err(e) = Command::new(&shell).current_dir(&dir).spawn() {
             notes.push(at(&shell, e));
         }
@@ -273,10 +273,14 @@ pub fn restore(vi: bool) -> Result<Done, String> {
 
 /// Settings only, each file by name. What the person wrote themselves, such as notes and lists, stays.
 fn forget_settings(shell_too: bool) -> Result<(), String> {
-    let data = var("LOCALAPPDATA")?.join("Smooth");
+    let [data, barely] = ["Smooth", "Barely"].map(|n| var("LOCALAPPDATA").map(|l| l.join(n)));
+    let (data, barely) = (data?, barely?);
     let mut files = vec![data.join(r"Files\config.txt"), data.join(r"Files\window.txt"), data.join(r"Files\crash.txt")];
     if shell_too {
-        files.extend(["config.toml", "config.broken.toml", "screen.json", "update.json", "crash.txt"].map(|f| data.join(f)));
+        // One that began under the earlier name keeps its settings in that folder.
+        for d in [&data, &barely] {
+            files.extend(["config.toml", "config.broken.toml", "screen.json", "update.json", "crash.txt"].map(|f| d.join(f)));
+        }
     }
     // Which language the task manager and the settings were shown in.
     let ours = var("LOCALAPPDATA")?.join("WindowsShell");
@@ -290,6 +294,9 @@ fn forget_settings(shell_too: bool) -> Result<(), String> {
     // Only if nothing else is in them.
     let _ = std::fs::remove_dir(data.join("Files"));
     let _ = std::fs::remove_dir(data);
+    if shell_too {
+        let _ = std::fs::remove_dir(barely);
+    }
     Ok(())
 }
 
@@ -311,9 +318,11 @@ pub fn uninstall(o: &Options, vi: bool) -> Result<Done, String> {
         let name = p.name();
         return Err(w.say(&format!("{name} vẫn đang chạy. Hãy đóng nó rồi gỡ lại."), &format!("{name} is still running. Close it and uninstall again.")));
     }
-    if util::reg_text(HKEY_CURRENT_USER, RUN, SMOOTH).is_some_and(|c| inside(program_of(&c), &dir.to_string_lossy())) {
-        util::reg_delete(HKEY_CURRENT_USER, RUN, SMOOTH);
-        util::reg_delete(HKEY_CURRENT_USER, APPROVED, SMOOTH);
+    for (name, _) in SHELLS {
+        if util::reg_text(HKEY_CURRENT_USER, RUN, name).is_some_and(|c| inside(program_of(&c), &dir.to_string_lossy())) {
+            util::reg_delete(HKEY_CURRENT_USER, RUN, name);
+            util::reg_delete(HKEY_CURRENT_USER, APPROVED, name);
+        }
     }
     let menu = start_menu()?;
     for name in &list.links {
@@ -336,7 +345,7 @@ pub fn uninstall(o: &Options, vi: bool) -> Result<Done, String> {
     let _ = std::fs::remove_file(dir.join(LIST));
     util::reg_delete_tree(HKEY_CURRENT_USER, ENTRY);
     if o.forget_settings {
-        forget_settings(other_smooth(&dir, None).is_none())?;
+        forget_settings(other_shell(&dir, None).is_none())?;
     }
     if let Ok(data) = takeover::data_dir() {
         let _ = std::fs::remove_file(data.join("handback.txt"));

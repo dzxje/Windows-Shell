@@ -365,10 +365,10 @@ impl App {
             }
             Act::Language => self.language(self.st.lang == Lang::Vi),
             Act::English(on) => self.language(on),
-            Act::SmoothStart => self.order(Order::SmoothStart),
-            Act::SmoothQuit => self.order(Order::SmoothQuit),
-            Act::SmoothSettings => self.order(Order::SmoothSettings),
-            Act::SmoothAutostart(on) => self.order(Order::Autostart(on)),
+            Act::ShellStart => self.order(Order::ShellStart),
+            Act::ShellQuit => self.order(Order::ShellQuit),
+            Act::ShellSettings => self.order(Order::ShellSettings),
+            Act::ShellAutostart(on) => self.order(Order::Autostart(on)),
             Act::OpenFiles => self.order(Order::Open("files.exe")),
             Act::OpenTasks => self.order(Order::Open("tasks.exe")),
             Act::Default(true) => {

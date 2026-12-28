@@ -1,6 +1,6 @@
 //! Our other programs: where they are, whether they run, and asking them to do something.
 use settings::config::{Change, FilesConfig};
-use settings::facts::{autostart, pick_smooth, program_of, version_of, Parts, Program};
+use settings::facts::{autostart, pick_shell, program_of, version_of, Parts, Program};
 use smooth_platform::util;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -49,8 +49,8 @@ fn running() -> Option<Running> {
     }
 }
 
-/// The one `smooth.exe` that everything here speaks to.
-fn smooth_path(running: Option<&Running>) -> Option<String> {
+/// The one `barely.exe` that everything here speaks to.
+fn shell_path(running: Option<&Running>) -> Option<String> {
     let text = |key: &str, name: &str| util::reg_text(HKEY_CURRENT_USER, key, name).filter(|s| !s.is_empty());
     let join = |dir: PathBuf, exe: &str| dir.join(exe).to_string_lossy().into_owned();
     let mut candidates: Vec<Option<String>> = SHELLS.iter().map(|(name, _)| text(RUN, name).map(|c| program_of(&c).to_string())).collect();
@@ -58,12 +58,12 @@ fn smooth_path(running: Option<&Running>) -> Option<String> {
         candidates.push(text(&format!(r"{UNINSTALL}\{name}"), "InstallLocation").map(|p| join(p.into(), exe)));
         candidates.push(local().map(|l| join(l.join("Programs").join(name), exe)));
     }
-    candidates.extend([beside(), installed()].map(|d| d.map(|d| join(d, "smooth.exe"))));
-    pick_smooth(running.and_then(|r| r.path.clone()), &candidates, |p| Path::new(p).is_file())
+    candidates.extend([beside(), installed()].map(|d| d.map(|d| join(d, "barely.exe"))));
+    pick_shell(running.and_then(|r| r.path.clone()), &candidates, |p| Path::new(p).is_file())
 }
 
-/// `smooth.exe`, speaking to the copy that runs even if that one keeps its data elsewhere.
-fn smooth(path: &str, running: Option<&Running>) -> Command {
+/// `barely.exe`, speaking to the copy that runs even if that one keeps its data elsewhere.
+fn shell(path: &str, running: Option<&Running>) -> Command {
     let mut c = Command::new(path);
     if let Some(dir) = Path::new(path).parent() {
         c.current_dir(dir);
@@ -108,9 +108,9 @@ pub fn read(versions: &mut Versions) -> Parts {
     // Without a copy to compare with, the installed place is asked about: "On" only if it really is that one.
     let asked = files.clone().or_else(|| installed().map(|d| d.join("files.exe").to_string_lossy().into_owned()));
     Parts {
-        smooth: versions.program(smooth_path(run.as_ref())),
-        smooth_running: run.is_some(),
-        smooth_autostart: autostarts(),
+        shell: versions.program(shell_path(run.as_ref())),
+        shell_running: run.is_some(),
+        shell_autostart: autostarts(),
         files: versions.program(files),
         tasks: versions.program(find("tasks.exe")),
         setup: installed().map(|d| d.join("setup.exe")).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()),
@@ -137,49 +137,49 @@ fn wait(mut until: impl FnMut() -> bool, patience: Duration) -> bool {
     true
 }
 
-pub fn start_smooth() -> Done {
+pub fn start_shell() -> Done {
     // Never a second one.
     if running().is_some() {
         return Ok(());
     }
-    let path = smooth_path(None).ok_or_else(|| failed("Không thấy smooth.exe", "smooth.exe was not found", ""))?;
-    smooth(&path, None).spawn().map_err(|e| failed("Không khởi động được Smooth", "Smooth could not be started", e))?;
+    let path = shell_path(None).ok_or_else(|| failed("Không thấy barely.exe", "barely.exe was not found", ""))?;
+    shell(&path, None).spawn().map_err(|e| failed("Không khởi động được Barely", "Barely could not be started", e))?;
     if wait(|| running().is_some(), Duration::from_secs(8)) {
         Ok(())
     } else {
-        Err(failed("Smooth chưa chạy", "Smooth has not come up", ""))
+        Err(failed("Barely chưa chạy", "Barely has not come up", ""))
     }
 }
 
-pub fn quit_smooth() -> Done {
+pub fn quit_shell() -> Done {
     let Some(run) = running() else { return Ok(()) };
-    let path = smooth_path(Some(&run)).ok_or_else(|| failed("Không thấy smooth.exe", "smooth.exe was not found", ""))?;
-    let mut quit = smooth(&path, Some(&run)).arg("--quit").spawn().map_err(|e| failed("Không thoát được Smooth", "Smooth could not be quit", e))?;
+    let path = shell_path(Some(&run)).ok_or_else(|| failed("Không thấy barely.exe", "barely.exe was not found", ""))?;
+    let mut quit = shell(&path, Some(&run)).arg("--quit").spawn().map_err(|e| failed("Không thoát được Barely", "Barely could not be quit", e))?;
     // It comes back when the shell is gone.
     wait(|| !matches!(quit.try_wait(), Ok(None)), Duration::from_secs(15));
     if wait(|| running().is_none(), Duration::from_secs(1)) {
         Ok(())
     } else {
-        Err(failed("Smooth vẫn đang chạy", "Smooth is still running", ""))
+        Err(failed("Barely vẫn đang chạy", "Barely is still running", ""))
     }
 }
 
 /// A second start of the running shell only opens its settings.
-pub fn smooth_settings() -> Done {
-    let not = |why: String| failed("Không mở được cài đặt của Smooth", "The settings of Smooth could not be opened", why);
-    let run = running().ok_or_else(|| failed("Smooth chưa chạy", "Smooth is not running", ""))?;
-    let path = smooth_path(Some(&run)).ok_or_else(|| not(String::new()))?;
+pub fn shell_settings() -> Done {
+    let not = |why: String| failed("Không mở được cài đặt của Barely", "The settings of Barely could not be opened", why);
+    let run = running().ok_or_else(|| failed("Barely chưa chạy", "Barely is not running", ""))?;
+    let path = shell_path(Some(&run)).ok_or_else(|| not(String::new()))?;
     // The window is the shell's; it may come to the front on our behalf.
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-    smooth(&path, Some(&run)).spawn().map(drop).map_err(|e| not(e.to_string()))
+    shell(&path, Some(&run)).spawn().map(drop).map_err(|e| not(e.to_string()))
 }
 
 /// Through the shell's own code, and then read back from the registry.
 pub fn set_autostart(on: bool) -> Done {
-    let not = || failed("Không đổi được việc khởi động cùng Windows. Hãy đổi trong cài đặt của Smooth.", "Starting with Windows could not be changed. Change it in Smooth's settings.", "");
+    let not = || failed("Không đổi được việc khởi động cùng Windows. Hãy đổi trong cài đặt của Barely.", "Starting with Windows could not be changed. Change it in Barely's settings.", "");
     let run = running();
-    let path = smooth_path(run.as_ref()).ok_or_else(not)?;
-    let mut c = smooth(&path, run.as_ref());
+    let path = shell_path(run.as_ref()).ok_or_else(not)?;
+    let mut c = shell(&path, run.as_ref());
     c.args(["--autostart", if on { "on" } else { "off" }]);
     // A copy that is too old for this ends with an error, and the registry says what is so.
     let ok = util::output_of(&mut c, Duration::from_secs(10)).is_some_and(|o| o.1);

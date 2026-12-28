@@ -77,12 +77,12 @@ pub fn close(folder: &Path, names: &[String]) -> Vec<Process> {
     let ours = || within(folder).into_iter().filter(|p| names.contains(&p.name())).collect::<Vec<_>>();
     let found = ours();
     // The shell has its own way to leave, which gives the taskbar back.
-    if let Some(shell) = found.iter().find(|p| p.name() == "smooth.exe") {
+    if let Some(shell) = found.iter().find(|p| p.name() == "barely.exe") {
         if let Ok(mut quit) = std::process::Command::new(&shell.path).arg("--quit").spawn() {
             wait(|| !matches!(quit.try_wait(), Ok(None)), Duration::from_secs(15));
         }
     }
-    for p in found.iter().filter(|p| p.name() != "smooth.exe") {
+    for p in found.iter().filter(|p| p.name() != "barely.exe") {
         unsafe {
             let _ = EnumWindows(Some(close_window), LPARAM(p.pid as isize));
         }

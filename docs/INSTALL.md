@@ -15,10 +15,10 @@ Extract the whole zip and run `setup.exe`. It installs for your account only and
 ## What is put on the PC
 
 - `%LOCALAPPDATA%\Programs\WindowsShell`: the programs, `setup.exe`, and `installed.txt`, the list of what may be deleted again.
-- Shortcuts in your Start menu: Smooth, Tệp, Tác vụ, Cài đặt Windows Shell (English names if Windows is not in Vietnamese).
+- Shortcuts in your Start menu: Barely, Tệp, Tác vụ, Cài đặt Windows Shell (English names if Windows is not in Vietnamese).
 - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell`: the entry under *Installed apps*.
 
-Nothing is made to start with Windows. If Smooth is already installed or running from somewhere else, that copy and its
+Nothing is made to start with Windows. If Barely (or Smooth, its earlier name) is already installed or running from somewhere else, that copy and its
 settings are left alone and no other is installed.
 
 ## Opening folders with Tệp

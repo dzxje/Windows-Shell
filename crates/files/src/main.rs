@@ -1,4 +1,4 @@
-//! Smooth Files: a light file manager in the look of the bar.
+//! Tệp: a light file manager in the look of the bar.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
@@ -52,7 +52,7 @@ fn default_folder_program(what: &str) -> i32 {
     let done: Result<i32, takeover::Error> = (|| match what {
         "--make-default" => {
             takeover::make_default(&exe)?;
-            println!("Folders now open with Smooth Files.");
+            println!("Folders now open with Files.");
             Ok(0)
         }
         "--undo-default" => {
@@ -90,7 +90,7 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("--version") => {
             talk();
-            println!("Smooth Files {}", env!("CARGO_PKG_VERSION"));
+            println!("Files {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         Some("--help" | "/?") => {

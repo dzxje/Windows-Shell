@@ -23,9 +23,9 @@ pub struct Program {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Parts {
-    pub smooth: Program,
-    pub smooth_running: bool,
-    pub smooth_autostart: bool,
+    pub shell: Program,
+    pub shell_running: bool,
+    pub shell_autostart: bool,
     pub files: Program,
     pub tasks: Program,
     /// The installer of an installed Windows Shell.
@@ -86,13 +86,13 @@ pub fn autostart(run: Option<&str>, approved: Option<&[u8]>) -> bool {
     !off && run.is_some()
 }
 
-/// Which `smooth.exe` to speak to: the one that is running, or else the first of the installed ones that is there.
+/// Which `barely.exe` to speak to: the one that is running, or else the first of the installed ones that is there.
 /// Only one is ever used, so that a second copy is never started beside another.
-pub fn pick_smooth(running: Option<String>, installed: &[Option<String>], there: impl Fn(&str) -> bool) -> Option<String> {
+pub fn pick_shell(running: Option<String>, installed: &[Option<String>], there: impl Fn(&str) -> bool) -> Option<String> {
     running.or_else(|| installed.iter().flatten().find(|p| there(p)).cloned())
 }
 
-/// The program of a command line such as `"C:\a b\smooth.exe" --try`.
+/// The program of a command line such as `"C:\a b\barely.exe" --try`.
 pub fn program_of(command: &str) -> &str {
     let c = command.trim();
     match c.strip_prefix('"') {
@@ -101,7 +101,7 @@ pub fn program_of(command: &str) -> &str {
     }
 }
 
-/// `Smooth 1.2.3` or `Tasks 1.2.3`: the last word, if it looks like a version.
+/// `Barely 1.2.3` or `Tasks 1.2.3`: the last word, if it looks like a version.
 pub fn version_of(output: &str) -> Option<String> {
     let last = output.split_whitespace().last()?;
     last.starts_with(|c: char| c.is_ascii_digit()).then(|| last.to_string())
@@ -126,15 +126,15 @@ mod tests {
     #[test]
     fn the_running_copy_wins() {
         let installed = [None, Some("a".to_string()), Some("b".to_string())];
-        assert_eq!(pick_smooth(Some("r".into()), &installed, |_| true), Some("r".into()));
-        assert_eq!(pick_smooth(None, &installed, |p| p == "b"), Some("b".into()));
-        assert_eq!(pick_smooth(None, &installed, |_| false), None);
+        assert_eq!(pick_shell(Some("r".into()), &installed, |_| true), Some("r".into()));
+        assert_eq!(pick_shell(None, &installed, |p| p == "b"), Some("b".into()));
+        assert_eq!(pick_shell(None, &installed, |_| false), None);
     }
     #[test]
     fn commands_and_versions() {
-        assert_eq!(program_of(r#""C:\a b\smooth.exe" --try"#), r"C:\a b\smooth.exe");
-        assert_eq!(program_of(r"C:\a b\Smooth.EXE --try"), r"C:\a b\Smooth.EXE");
-        assert_eq!(version_of("Smooth 0.6.0-vi.6\r\n"), Some("0.6.0-vi.6".into()));
+        assert_eq!(program_of(r#""C:\a b\barely.exe" --try"#), r"C:\a b\barely.exe");
+        assert_eq!(program_of(r"C:\a b\Barely.EXE --try"), r"C:\a b\Barely.EXE");
+        assert_eq!(version_of("Barely 0.6.0-vi.6\r\n"), Some("0.6.0-vi.6".into()));
         assert_eq!(version_of("unknown option: --version"), None);
         assert_eq!(version_of(""), None);
     }

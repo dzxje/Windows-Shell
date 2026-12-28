@@ -8,10 +8,10 @@ fn main() {
         .set_manifest_file("res/setup.manifest")
         .set("ProductName", "Windows Shell")
         .set("FileDescription", "Windows Shell Setup")
-        .set("CompanyName", "Smooth contributors")
+        .set("CompanyName", "dzxje")
         .set("OriginalFilename", "setup.exe")
         .set("InternalName", "setup")
-        .set("LegalCopyright", "Smooth contributors, GPL-3.0");
+        .set("LegalCopyright", "Smooth contributors and dzxje, GPL-3.0");
     if let Err(e) = r.compile() {
         assert!(std::env::var("HOST").is_ok_and(|h| !h.contains("windows")), "setup.exe does not work without its manifest: {e}");
         println!("cargo:warning=no manifest: {e}");

@@ -14,7 +14,7 @@ impl Program {
     }
 }
 pub const PROGRAMS: [Program; 4] = [
-    Program { exe: "smooth.exe", link: ["Smooth", "Smooth"] },
+    Program { exe: "barely.exe", link: ["Barely", "Barely"] },
     Program { exe: "files.exe", link: ["Tệp", "Files"] },
     Program { exe: "tasks.exe", link: ["Tác vụ", "Task Manager"] },
     Program { exe: "settings.exe", link: ["Cài đặt Windows Shell", "Windows Shell Settings"] },
@@ -148,8 +148,8 @@ mod tests {
     #[test]
     fn the_names_in_both_languages() {
         let links = |vi| PROGRAMS.iter().map(|p| p.link(vi)).collect::<Vec<_>>();
-        assert_eq!(links(true), ["Smooth.lnk", "Tệp.lnk", "Tác vụ.lnk", "Cài đặt Windows Shell.lnk"]);
-        assert_eq!(links(false), ["Smooth.lnk", "Files.lnk", "Task Manager.lnk", "Windows Shell Settings.lnk"]);
+        assert_eq!(links(true), ["Barely.lnk", "Tệp.lnk", "Tác vụ.lnk", "Cài đặt Windows Shell.lnk"]);
+        assert_eq!(links(false), ["Barely.lnk", "Files.lnk", "Task Manager.lnk", "Windows Shell Settings.lnk"]);
         assert_eq!(aside("files.exe"), ["files.old.exe", "files.new.exe"]);
     }
     #[test]

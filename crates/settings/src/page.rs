@@ -18,10 +18,10 @@ pub enum Act {
     Language,
     /// This language.
     English(bool),
-    SmoothStart,
-    SmoothQuit,
-    SmoothSettings,
-    SmoothAutostart(bool),
+    ShellStart,
+    ShellQuit,
+    ShellSettings,
+    ShellAutostart(bool),
     OpenFiles,
     OpenTasks,
     /// Switching on asks first.
@@ -62,9 +62,9 @@ impl Act {
     /// keyboard can stay on it.
     pub fn flipped(&self) -> Option<Act> {
         Some(match *self {
-            Act::SmoothStart => Act::SmoothQuit,
-            Act::SmoothQuit => Act::SmoothStart,
-            Act::SmoothAutostart(on) => Act::SmoothAutostart(!on),
+            Act::ShellStart => Act::ShellQuit,
+            Act::ShellQuit => Act::ShellStart,
+            Act::ShellAutostart(on) => Act::ShellAutostart(!on),
             Act::Default(on) => Act::Default(!on),
             Act::Details(on) => Act::Details(!on),
             Act::Hidden(on) => Act::Hidden(!on),
@@ -279,18 +279,18 @@ fn overview(b: &mut Build, f: &Facts) {
     b.heading("Các phần của Windows Shell", "The parts of Windows Shell");
     let p = f.parts.clone().unwrap_or_default();
     let known = f.parts.is_some();
-    let smooth = if !known {
+    let shell = if !known {
         wait.clone()
     } else {
-        let state = if p.smooth_running { b.t("Đang chạy", "Running") } else { b.t("Chưa chạy", "Not running") };
-        format!("{state} · {}", b.version(&p.smooth))
+        let state = if p.shell_running { b.t("Đang chạy", "Running") } else { b.t("Chưa chạy", "Not running") };
+        format!("{state} · {}", b.version(&p.shell))
     };
-    let open = if p.smooth_running || !known {
-        b.button("Cài đặt Smooth", "Smooth settings", Act::SmoothSettings, known)
+    let open = if p.shell_running || !known {
+        b.button("Cài đặt Barely", "Barely settings", Act::ShellSettings, known)
     } else {
-        b.button("Khởi động", "Start", Act::SmoothStart, p.smooth.path.is_some())
+        b.button("Khởi động", "Start", Act::ShellStart, p.shell.path.is_some())
     };
-    b.row("overview.smooth", smooth, open);
+    b.row("overview.shell", shell, open);
     let files = if !known {
         wait.clone()
     } else {
@@ -312,28 +312,28 @@ fn overview(b: &mut Build, f: &Facts) {
 fn taskbar(b: &mut Build, f: &Facts) {
     let p = f.parts.clone().unwrap_or_default();
     let known = f.parts.is_some();
-    b.heading("Smooth", "Smooth");
-    let found = p.smooth.path.is_some();
+    b.heading("Barely", "Barely");
+    let found = p.shell.path.is_some();
     let state = if !known {
         b.reading()
     } else if !found {
-        b.t("Không thấy smooth.exe. Cài Windows Shell bằng setup.exe.", "smooth.exe was not found. Install Windows Shell with setup.exe.")
+        b.t("Không thấy barely.exe. Cài Windows Shell bằng setup.exe.", "barely.exe was not found. Install Windows Shell with setup.exe.")
     } else {
-        let state = if p.smooth_running { b.t("Đang chạy", "Running") } else { b.t("Chưa chạy", "Not running") };
-        format!("{state} · {}", p.smooth.path.clone().unwrap_or_default())
+        let state = if p.shell_running { b.t("Đang chạy", "Running") } else { b.t("Chưa chạy", "Not running") };
+        format!("{state} · {}", p.shell.path.clone().unwrap_or_default())
     };
-    let button = if p.smooth_running { b.button("Thoát", "Quit", Act::SmoothQuit, found) } else { b.button("Khởi động", "Start", Act::SmoothStart, found) };
+    let button = if p.shell_running { b.button("Thoát", "Quit", Act::ShellQuit, found) } else { b.button("Khởi động", "Start", Act::ShellStart, found) };
     b.row("taskbar.running", state, button);
-    let sub = if p.smooth_running {
-        b.t("Mở cửa sổ cài đặt riêng của Smooth: thanh, đảo, phím tắt…", "Opens Smooth's own window of settings: bar, islands, shortcuts…")
+    let sub = if p.shell_running {
+        b.t("Mở cửa sổ cài đặt riêng của Barely: thanh, đảo, phím tắt…", "Opens Barely's own window of settings: bar, islands, shortcuts…")
     } else {
-        b.t("Cần khởi động Smooth trước; cài đặt của nó do chính Smooth hiển thị.", "Start Smooth first; it shows its settings itself.")
+        b.t("Cần khởi động Barely trước; cài đặt của nó do chính Barely hiển thị.", "Start Barely first; it shows its settings itself.")
     };
-    let open = b.button("Mở", "Open", Act::SmoothSettings, found && p.smooth_running);
+    let open = b.button("Mở", "Open", Act::ShellSettings, found && p.shell_running);
     b.row("taskbar.settings", sub, open);
-    let sub = b.t("Cho riêng tài khoản này, giống công tắc trong Smooth và trong Task Manager.", "For this account only, the same switch as in Smooth and in Task Manager.");
-    b.row("taskbar.autostart", sub, Build::switch((known && found).then_some(p.smooth_autostart), Act::SmoothAutostart));
-    let note = b.t("Thoát Smooth sẽ trả lại thanh tác vụ của Windows.", "Quitting Smooth gives the Windows taskbar back.");
+    let sub = b.t("Cho riêng tài khoản này, giống công tắc trong Barely và trong Task Manager.", "For this account only, the same switch as in Barely and in Task Manager.");
+    b.row("taskbar.autostart", sub, Build::switch((known && found).then_some(p.shell_autostart), Act::ShellAutostart));
+    let note = b.t("Thoát Barely sẽ trả lại thanh tác vụ của Windows.", "Quitting Barely gives the Windows taskbar back.");
     b.note(note);
 }
 
@@ -438,7 +438,7 @@ fn about(b: &mut Build, f: &Facts, version: &str) {
     b.heading("Windows Shell", "Windows Shell");
     let p = f.parts.clone().unwrap_or_default();
     let of = |name: &str, p: &Program| format!("{name} {}", p.version.clone().unwrap_or_else(|| "—".into()));
-    let parts = if f.parts.is_some() { [of("Smooth", &p.smooth), of("Tệp", &p.files), of("Tác vụ", &p.tasks)].join(" · ") } else { b.reading() };
+    let parts = if f.parts.is_some() { [of("Barely", &p.shell), of("Tệp", &p.files), of("Tác vụ", &p.tasks)].join(" · ") } else { b.reading() };
     b.row("about.version", parts, Control::Value(version.to_string()));
     b.row("about.licence", "GNU General Public License v3.0", Control::Value("GPL-3.0".into()));
     let sub = b.t("Thanh tác vụ dựa trên Smooth của fursonek và những người đóng góp.", "The taskbar is based on Smooth by fursonek and its contributors.");

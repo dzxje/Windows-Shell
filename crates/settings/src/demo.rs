@@ -16,9 +16,9 @@ pub fn facts() -> Facts {
             disk_total: 475 << 30,
         }),
         parts: Some(Parts {
-            smooth: program("smooth.exe"),
-            smooth_running: true,
-            smooth_autostart: true,
+            shell: program("barely.exe"),
+            shell_running: true,
+            shell_autostart: true,
             files: program("files.exe"),
             tasks: program("tasks.exe"),
             setup: Some(r"C:\Users\an\AppData\Local\Programs\WindowsShell\setup.exe".into()),
