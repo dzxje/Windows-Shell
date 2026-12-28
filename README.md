@@ -7,7 +7,7 @@ Windows Shell là một giao diện mới cho Windows 11, gồm bốn chương t
 | Smooth (`smooth.exe`) | thanh tác vụ, menu Start, cài đặt nhanh; lấy từ dự án Smooth | Dùng được |
 | Tệp (`files.exe`) | trình quản lý tệp ([docs/FILES.md](docs/FILES.md)) | Mới, đang dùng thử |
 | Tác vụ (`tasks.exe`) | trình quản lý tác vụ ([docs/TASKS.md](docs/TASKS.md)) | Mới, đang dùng thử |
-| Cài đặt (`settings.exe`) | cài đặt của các phần trên và lối vào Cài đặt của Windows ([docs/SETTINGS.md](docs/SETTINGS.md)) | Mới, chưa được thử trên máy thật |
+| Cài đặt (`settings.exe`) | cài đặt của các phần trên và lối vào Cài đặt của Windows ([docs/SETTINGS.md](docs/SETTINGS.md)) | Mới, đang dùng thử |
 
 Đây chưa phải bản thay thế đầy đủ cho Windows: phần lớn cài đặt hệ thống vẫn nằm trong Cài đặt của Windows.
 
@@ -44,7 +44,7 @@ Windows Shell is a new interface for Windows 11, made of four programs. All of t
 | Smooth (`smooth.exe`) | taskbar, Start menu, quick settings; from the Smooth project | Working |
 | Files (`files.exe`) | file manager ([docs/FILES.md](docs/FILES.md)) | New, being tried out |
 | Task Manager (`tasks.exe`) | task manager ([docs/TASKS.md](docs/TASKS.md)) | New, being tried out |
-| Settings (`settings.exe`) | the settings of the parts above and the way into those of Windows ([docs/SETTINGS.md](docs/SETTINGS.md)) | New, not yet tried on a real computer |
+| Settings (`settings.exe`) | the settings of the parts above and the way into those of Windows ([docs/SETTINGS.md](docs/SETTINGS.md)) | New, being tried out |
 
 This is not a complete replacement for Windows: most system settings are still in the Settings of Windows.
 
