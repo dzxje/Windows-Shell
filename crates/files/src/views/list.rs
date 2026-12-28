@@ -84,7 +84,8 @@ fn headings(ui: &mut Ui, st: &State, width: f32) {
             Align::Right => ui.right(&text, r, 12.0, weight, colour),
             _ => ui.text(&text, r, 12.0, weight, colour),
         }
-        ui.spot(r, Act::SortBy(key), label, Some(6.0));
+        // A little wider than the text; two of them meet in the middle of the gap between the columns.
+        ui.spot(r.inset(-6.0, 0.0), Act::SortBy(key), label, Some(6.0));
     }
     ui.line(0.0, 34.0, width);
 }

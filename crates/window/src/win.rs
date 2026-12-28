@@ -249,8 +249,16 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 if on_maximize(x, y) {
                     return LRESULT(HTMAXBUTTON as isize);
                 }
-                if y * scale(h) < frame_width(h) as f32 && !IsZoomed(h).as_bool() {
-                    return LRESULT(HTTOP as isize);
+                let (edge, k) = (frame_width(h) as f32, scale(h));
+                if y * k < edge && !IsZoomed(h).as_bool() {
+                    let corner = if x * k < edge {
+                        HTTOPLEFT
+                    } else if (size(h).0 - x) * k <= edge {
+                        HTTOPRIGHT
+                    } else {
+                        HTTOP
+                    };
+                    return LRESULT(corner as isize);
                 }
                 return LRESULT(if y < chrome::BAR && !covers(x, y) { HTCAPTION } else { HTCLIENT } as isize);
             }

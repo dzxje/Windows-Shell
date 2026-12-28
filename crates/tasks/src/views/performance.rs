@@ -78,7 +78,7 @@ fn draw_list(ui: &mut Ui, mut area: Rect, chosen: &Metric) {
         items.push((Metric::Disk(d.index), name, text::percent(d.active, lang), vals, None));
     }
     for n in &rd.nets {
-        let value = format!("↓ {}  ↑ {}", text::rate(n.down, lang), text::rate(n.up, lang));
+        let value = format!("↓{} ↑{}", text::rate(n.down, lang), text::rate(n.up, lang));
         let (down, up) = match ui.st.charts.nets.get(&n.name) {
             Some(c) => {
                 let top = history::ceiling(c[0].max().max(c[1].max()), NET_FLOOR);

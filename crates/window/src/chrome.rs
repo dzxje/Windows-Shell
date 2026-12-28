@@ -43,7 +43,7 @@ pub fn title_bar<M: Model>(ui: &mut Ui<M>, bar: Rect, title: &str, maximized: bo
     let three = [(Light::Close, shut, close_name), (Light::Minimise, minimize, min_name), (Light::Zoom, maximize, max_name)];
     let over = three.iter().any(|(_, act, _)| ui.hovers(act));
     let down = three.iter().find(|(_, act, _)| ui.hovers(act) && ui.st.down() == Some(act)).map(|t| t.0);
-    let look = lights::Look { over, active, contrast: ui.st.look().contrast, down, maximized, grey: ui.pal.track, text: ui.pal.text };
+    let look = lights::Look { over, active, contrast: ui.st.look().contrast, down, maximized, grey: lights::grey(&ui.pal), text: ui.pal.text };
     lights::draw(ui.p, cy, &look);
     for (light, act, name) in three {
         ui.spot(lights::hit_rect(light, cy), 6.0, act, name);
@@ -78,9 +78,10 @@ pub fn nav_footer<M: Model>(ui: &mut Ui<M>, r: Rect, icon: char, label: &str, ac
     } else {
         let mut inner = r;
         inner.cut_left(12.0);
-        let icon_r = inner.cut_left(16.0);
-        ui.p.icon(icon, icon_r, 15.0, ui.pal.dim);
-        inner.cut_left(8.0);
+        // In line with the entries above.
+        let icon_r = inner.cut_left(18.0);
+        ui.p.icon(icon, icon_r, 14.0, ui.pal.dim);
+        inner.cut_left(10.0);
         inner.cut_right(6.0);
         ui.text(label, inner, 12.0, 400, ui.pal.dim, Align::Left);
     }

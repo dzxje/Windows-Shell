@@ -45,9 +45,6 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
             _ => words.job_copy,
         };
         let mut text = format!("{verb} {}", job.what);
-        if job.total > 0 {
-            text += &format!(" \u{00b7} {}%", percent(job.done.into(), job.total.into()));
-        }
         if more > 0 {
             text += &format!(" (+{more} {})", words.more);
         }
@@ -81,7 +78,12 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
                 }
             }
             Pill::Job(job, text) => {
-                ui.text(&text, rect(r.x + 16.0, r.y + 4.0, 196.0, 17.0), 12.0, 400, ui.c.text);
+                // The number keeps its place at the right, however long the name is.
+                let line = rect(r.x + 16.0, r.y + 4.0, 196.0, 17.0);
+                let done = if job.total > 0 { format!("{}%", percent(job.done.into(), job.total.into())) } else { String::new() };
+                let taken = if done.is_empty() { 0.0 } else { ui.p.measure(&done, 12.0, 400).ceil() + 8.0 };
+                ui.text(&text, rect(line.x, line.y, line.w - taken, line.h), 12.0, 400, ui.c.text);
+                ui.right(&done, line, 12.0, 400, ui.c.dim);
                 let bar = rect(r.x + 16.0, r.y + 25.0, 196.0, 3.0);
                 ui.p.fill(bar, 1.5, ui.c.track);
                 let part = f32::from(percent(job.done.into(), job.total.into())) / 100.0;

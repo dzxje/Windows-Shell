@@ -162,7 +162,7 @@ fn content(ui: &mut Ui, port: Rect, blocks: &[Block], edge: f32) -> Layout {
         }
         ui.card(all);
         for &(at, _) in &layout.places[run.start + 1..run.end] {
-            ui.hairline(port.x + PAD, port.y + at - scroll, (w - PAD).max(0.0));
+            ui.hairline(port.x + PAD, port.y + at - scroll, (w - 2.0 * PAD).max(0.0));
         }
     }
     for (i, (b, &(at, h))) in blocks.iter().zip(&layout.places).enumerate() {

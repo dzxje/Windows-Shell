@@ -46,7 +46,7 @@ pub fn ring_of(spot: Rect) -> Option<Rect> {
 
 /// The two triangles of the zoom button, from its middle. They point outwards, and at each other when maximised.
 pub fn zoom_marks(maximized: bool) -> [[(f32, f32); 3]; 2] {
-    let one = if maximized { [(-0.5, -0.5), (-4.1, -0.5), (-0.5, -4.1)] } else { [(-3.2, -3.2), (1.7, -3.2), (-3.2, 1.7)] };
+    let one = if maximized { [(-0.4, -0.4), (-4.6, -0.4), (-0.4, -4.6)] } else { [(-3.2, -3.2), (1.7, -3.2), (-3.2, 1.7)] };
     [one, one.map(|(x, y)| (-x, -y))]
 }
 
@@ -63,6 +63,12 @@ pub struct Look {
     pub maximized: bool,
     pub grey: smooth_shapes::color::Color,
     pub text: smooth_shapes::color::Color,
+}
+
+/// The buttons of a window that is not in front: quiet, but still to be seen on the glass.
+#[cfg(windows)]
+pub fn grey(pal: &smooth_shapes::color::Palette) -> smooth_shapes::color::Color {
+    pal.text.alpha(if pal.dark { 0.24 } else { 0.18 })
 }
 
 #[cfg(windows)]

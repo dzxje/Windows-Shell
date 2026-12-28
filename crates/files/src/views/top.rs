@@ -62,7 +62,7 @@ fn buttons(ui: &mut Ui, st: &State) {
         contrast: st.look.contrast,
         down: st.light_down.filter(|_| st.lights_over),
         maximized: st.maximised,
-        grey: ui.c.track,
+        grey: lights::grey(&ui.c),
         text: ui.c.text,
     };
     lights::draw(ui.p, MIDDLE, &look);
@@ -119,7 +119,7 @@ fn toolbar(ui: &mut Ui, st: &State) {
     if let Some(r) = b.views {
         let grid = st.view() == View::Grid;
         for (i, (glyph, label, view)) in [(icon::LIST, words.list, View::List), (icon::GRID, words.grid, View::Grid)].into_iter().enumerate() {
-            let cell = rect(r.x + 2.0 + 34.0 * i as f32, r.y + 2.0, 34.0, 32.0);
+            let cell = rect(r.x + 2.0 + 34.0 * i as f32, r.y + 1.0, 34.0, 34.0);
             let on = grid == (view == View::Grid);
             if on {
                 ui.chosen(cell, 8.0, st.look.contrast);
