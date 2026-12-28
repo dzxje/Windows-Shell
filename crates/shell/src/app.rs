@@ -591,7 +591,18 @@ impl App {
         }
         self.check_focus();
         self.demand();
+        self.nests();
         crate::uia::publish(self);
+    }
+    /// Minimised windows shrink into the icon of their app, on their own screen if the bar is there.
+    fn nests(&self) {
+        let nest = |w: &wins::Win| {
+            let app = self.st.owner.get(&w.hwnd)?;
+            let own = self.screens.iter().find(|s| s.m.id == w.monitor).and_then(|s| s.icon(app));
+            let r = own.or_else(|| self.screens.iter().find_map(|s| s.icon(app)))?;
+            Some((w.hwnd, [r.x, r.y, r.right(), r.bottom()].map(|v| v as i16)))
+        };
+        win::nests(self.st.wins.iter().filter_map(nest).collect());
     }
 
     /// Start and stop whatever costs something, depending on what is on show.
@@ -745,7 +756,10 @@ impl App {
                 self.look_around();
                 self.after(Tick::Look, 2000);
             }
-            Tick::Cover => taskbar::cover_again(),
+            Tick::Cover => {
+                taskbar::cover_again();
+                win::hear_again(self.host);
+            }
             Tick::Tip => self.show_tip(),
             Tick::Rest => self.rested(),
             Tick::Unhover => {

@@ -4,7 +4,7 @@ use smooth_core::claude::Told;
 use smooth_core::shortcuts::{Chord, Deed};
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -90,6 +90,7 @@ thread_local! {
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
     static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
+    static NESTS: RefCell<HashMap<isize, [i16; 4]>> = RefCell::new(HashMap::new());
 }
 
 pub const WAKE: u32 = WM_APP + 1;
@@ -120,6 +121,34 @@ pub fn next() -> Option<Ev> {
     }
     e
 }
+/// Where windows go when they are minimised and come from again: left, top, right and bottom on the desktop.
+pub fn nests(all: HashMap<isize, [i16; 4]>) {
+    NESTS.set(all);
+}
+/// Windows asks where to, just before it lets a window shrink, and has written down the button of its own taskbar, which is hidden.
+/// The answer cannot wait for the program. A window we have no icon for keeps what Windows said.
+fn aim(l: LPARAM) -> bool {
+    /// Unlike `SHELLHOOKINFO`, which the documentation names, this has four short numbers.
+    #[repr(C)]
+    struct MinRect {
+        window: HWND,
+        to: [i16; 4],
+    }
+    let Some(ask) = (unsafe { (l.0 as *mut MinRect).as_mut() }) else { return false };
+    let to = NESTS.with_borrow(|n| n.get(&id(ask.window)).copied());
+    if let Some(to) = to {
+        ask.to = to;
+    }
+    to.is_some()
+}
+/// The last to ask for the news of windows has the last word, and a new Explorer has just asked.
+pub fn hear_again(host: isize) {
+    unsafe {
+        let _ = DeregisterShellHookWindow(hwnd(host));
+        let _ = RegisterShellHookWindow(hwnd(host));
+    }
+}
+
 /// The pointer over text: a text cursor.
 pub fn text_cursor(on: bool) {
     if TEXT_CURSOR.replace(on) != on {
@@ -291,6 +320,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             // ABN_FULLSCREENAPP (2) and friends: look at the windows again.
             STRIP if w.0 == 1 => push(Ev::Strip),
             STRIP => push(Ev::Shell(4, 0)),
+            _ if m == shell && shell != 0 && w.0 == HSHELL_GETMINRECT as usize => return LRESULT(aim(l) as isize),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
@@ -540,6 +570,17 @@ pub fn call(c: Call) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_window_without_an_icon_keeps_the_place_windows_gave() {
+        nests(HashMap::from([(7, [-40, 1000, -16, 1024])]));
+        for (window, answer, to) in [(7, true, [-40i16, 1000, -16, 1024]), (8, false, [1, 2, 3, 4])] {
+            // As Windows lays it out: the window, then four short numbers.
+            let mut ask = [window, i64::from_le_bytes([1, 0, 2, 0, 3, 0, 4, 0])];
+            assert_eq!(aim(LPARAM(ask.as_mut_ptr() as isize)), answer);
+            assert_eq!(ask[1].to_le_bytes(), to.map(i16::to_le_bytes).concat()[..]);
+        }
+        assert!(!aim(LPARAM(0)));
+    }
     #[test]
     fn utf16_cursor_handles_cjk_and_surrogates() {
         assert_eq!(utf16_to_char_offset("hai'hao", 3), 3);

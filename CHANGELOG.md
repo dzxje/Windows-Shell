@@ -3,6 +3,10 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Barely: what they will notice, in plain words.
 
+## Next
+
+- A window you minimise shrinks into the icon of its app on the bar, and comes back out of it.
+
 ## 0.6.0-vi.7
 
 ### Smooth is now called Barely

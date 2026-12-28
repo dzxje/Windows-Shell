@@ -606,6 +606,12 @@ impl Overlay {
         }
         Ok(())
     }
+    /// The icon of an app on the desktop. One that has no room is somewhere among the others.
+    pub fn icon(&self, id: &str) -> Option<Rect> {
+        let s = &self.bar.iter().find(|b| b.0 == Island::Apps)?.1;
+        let r = s.page.out.sprites.iter().find(|p| p.key == id).map_or_else(|| rect(0.0, 0.0, s.rect.w, s.rect.h).center(24.0, 24.0), |p| p.r);
+        Some(px(r.offset(s.rect.x, s.rect.y), self.scale).offset(self.m.x as f32, self.m.y as f32))
+    }
     /// The open popover and what is between it and the edge, on the desktop.
     pub fn nest(&self, st: &State) -> Option<Rect> {
         let r = self.pop.as_ref()?.rect;
