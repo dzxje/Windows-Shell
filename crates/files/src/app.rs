@@ -34,6 +34,9 @@ use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// The smallest the inside of the window gets.
+pub const LEAST: (f32, f32) = (480.0, 420.0);
+
 /// What a worker has to say.
 pub enum Msg {
     Batch { req: u64, entries: Vec<Entry> },
@@ -299,7 +302,7 @@ impl App {
             let r = r.scaled(k);
             windows::Win32::Foundation::RECT { left: r.x.round() as i32, top: r.y.round() as i32, right: r.right().round() as i32, bottom: r.bottom().round() as i32 }
         };
-        let mut hit = win::Hit { title: (files_core::layout::TITLE * k).round() as i32, blocked: self.st.menu.is_some(), min: ((480.0 * k) as i32, (360.0 * k) as i32), ..Default::default() };
+        let mut hit = win::Hit { title: (files_core::layout::TITLE * k).round() as i32, blocked: self.st.menu.is_some(), min: ((LEAST.0 * k) as i32, (LEAST.1 * k) as i32), ..Default::default() };
         for s in self.screen.title_spots() {
             if s.act == Act::Maximise {
                 hit.max = px(s.r);
