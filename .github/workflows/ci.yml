@@ -48,7 +48,7 @@ jobs:
           git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell -p files -p setup
+      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p setup
       - run: target\release\smooth.exe --version
       - uses: actions/upload-artifact@v4
         with:
@@ -56,6 +56,7 @@ jobs:
           path: |
             target/release/smooth.exe
             target/release/files.exe
+            target/release/tasks.exe
             target/release/setup.exe
       # Changes the registry of this throwaway machine, for real. Never run this on a computer you care about.
       - name: Install, take over folders, undo, uninstall
@@ -63,7 +64,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $pkg = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pkg"
-          Copy-Item target/release/smooth.exe, target/release/files.exe, target/release/setup.exe $pkg
+          Copy-Item target/release/smooth.exe, target/release/files.exe, target/release/tasks.exe, target/release/setup.exe $pkg
           $dir = "$env:LOCALAPPDATA\Programs\WindowsShell"
           $classes = 'Software\Classes'
           $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
@@ -92,7 +93,7 @@ jobs:
 
           Run "$pkg\setup.exe" '--install', '--quiet'
           Run "$pkg\setup.exe" '--install', '--quiet'
-          foreach ($f in 'smooth.exe', 'files.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
+          foreach ($f in 'smooth.exe', 'files.exe', 'tasks.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
           Same $before (Snapshot)
 
           Run "$dir\files.exe" '--is-default' 1

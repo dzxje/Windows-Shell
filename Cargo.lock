@@ -348,6 +348,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tasks"
+version = "0.6.0-vi.6"
+dependencies = [
+ "smooth-compose",
+ "smooth-shapes",
+ "tasks-core",
+ "windows",
+ "winresource",
+]
+
+[[package]]
+name = "tasks-core"
+version = "0.6.0-vi.6"
+
+[[package]]
 name = "tokio"
 version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
