@@ -67,7 +67,7 @@ fn draw_head(ui: &mut Ui, mut head: Rect) {
     }
     ui.glow(search_r, ui::SMALL, &Act::Search);
     let placeholder = ui.t("Tìm tiến trình", "Search");
-    ui.spot(search_r, ui::SMALL, Act::Search, placeholder);
+    ui.spot_as(search_r, ui::SMALL, Act::Search, placeholder, ui::Role::Edit);
 
     let mut inner = search_r;
     inner.cut_left(10.0);
@@ -303,7 +303,7 @@ fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool) {
             Role::Group { .. } => format!("{} ×{}", row.title, row.ids.len()),
             Role::Process | Role::Section(_) => row.title.clone(),
         };
-        ui.spot(bg, ui::SMALL, a, &spot_name);
+        ui.spot_as(bg, ui::SMALL, a, &spot_name, ui::Role::Item(selected));
     }
 
     let cols = split_cols(r, show_disk);

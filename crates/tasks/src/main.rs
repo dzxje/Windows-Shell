@@ -2,16 +2,15 @@
 //! A task manager: processes, what the computer is busy with, and what starts with Windows.
 mod app;
 mod demo;
-mod look;
 mod render;
 mod state;
 mod sys;
 mod ui;
 mod views;
-mod win;
 mod worker;
 
 use tasks_core::text::Lang;
+use window::look;
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 
 const HELP: &str = "tasks [option]

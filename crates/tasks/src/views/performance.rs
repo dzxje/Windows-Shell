@@ -125,7 +125,7 @@ fn draw_list(ui: &mut Ui, mut area: Rect, chosen: &Metric) {
         let name_r = inner.cut_top(22.0);
         ui.text(&name, name_r, 13.0, 600, ui.pal.text, Align::Left);
         ui.text(&value, inner, 12.0, 400, ui.pal.dim, Align::Left);
-        ui.spot(card, RADIUS, act, &name);
+        ui.spot_as(card, RADIUS, act, &name, crate::ui::Role::Item(selected));
     }
 }
 

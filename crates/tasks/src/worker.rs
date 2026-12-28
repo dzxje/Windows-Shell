@@ -2,12 +2,11 @@
 use crate::sys::{act, icon, perf::Perf, procs::Sampler, startup};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use tasks_core::model::*;
+use window::win::NEWS;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-/// Something is waiting in the receiver.
-pub const NEWS: u32 = WM_APP + 1;
 /// Edge of an icon in pixels: sharp at 200 % where it is shown largest.
 const ICON: u32 = 48;
 

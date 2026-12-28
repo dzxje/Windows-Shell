@@ -35,6 +35,7 @@ const HELP: &str = "smooth [option]
   --try         start beside the Windows taskbar: nothing is hidden, only the Windows key is taken
   --quit        end the running copy
   --restore     bring the Windows taskbar back
+  --autostart on|off   start with Windows, or no longer
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
   --version";
@@ -78,6 +79,7 @@ fn main() {
                 guard::ended(pid, Duration::from_secs(10));
             }
         }
+        "--autostart" if matches!(arg(1), "on" | "off") => end_quietly(install::set_autostart(arg(1) == "on")),
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),
@@ -88,6 +90,14 @@ fn main() {
             eprintln!("unknown option: {other}\n{HELP}");
             std::process::exit(2);
         }
+    }
+}
+
+/// For another program that asked: the exit code is the answer, and no window comes up.
+fn end_quietly(r: windows::core::Result<()>) {
+    if let Err(e) = r {
+        eprintln!("{e}");
+        std::process::exit(1);
     }
 }
 

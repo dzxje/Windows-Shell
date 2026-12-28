@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 tasks-core.workspace = true
 smooth-shapes.workspace = true
+window.workspace = true
 smooth-compose.workspace = true
 windows.workspace = true
 

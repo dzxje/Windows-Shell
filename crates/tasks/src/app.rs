@@ -1,75 +1,31 @@
 //! The program: what happened goes in, the state changes, and the window is painted again if it has to be.
-use crate::look::Look;
 use crate::state::*;
+use crate::sys;
 use crate::ui::{Spot, Ui};
 use crate::views::{frame, processes};
 use crate::worker::{self, News, Order};
-use crate::{sys, win};
-use smooth_compose::{Bitmap, Gfx, Layer};
+use smooth_compose::Bitmap;
 use smooth_shapes::Rect;
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 use tasks_core::list::Role;
 use tasks_core::model::{Fail, Kind};
 use tasks_core::text::Lang;
-use windows::core::{h, w, Interface, Result, HSTRING};
+use window::canvas::{self, Canvas, Typed};
+use window::look::Look;
+use window::win::{self, Ev, Program};
+use windows::core::{h, w, Result, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
-use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::UI::Composition::Desktop::DesktopWindowTarget;
 
-pub enum Ev {
-    Move(f32, f32),
-    Leave,
-    /// With `true` it is the second click of two.
-    Press(f32, f32, bool),
-    Release(f32, f32),
-    /// Notches, away from the user is positive.
-    Wheel(f32),
-    /// With Ctrl, with Shift.
-    Key(VIRTUAL_KEY, bool, bool),
-    Char(u16),
-    Tick,
-    News,
-    Size,
-    Look,
-    Display,
-}
-
-thread_local! {
-    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
-    static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
-}
-
-/// Windows calls back in the middle of things. What comes then waits until the current thing is done.
-pub fn send(ev: Ev) {
-    QUEUE.with(|q| q.borrow_mut().push_back(ev));
-    APP.with(|a| {
-        let Ok(mut a) = a.try_borrow_mut() else { return };
-        let Some(app) = a.as_mut() else { return };
-        while let Some(e) = QUEUE.with(|q| q.borrow_mut().pop_front()) {
-            app.on(e);
-        }
-        app.paint();
-    });
-}
-
-/// Something to click is there, so the window is not moved by it.
-pub fn covers(x: f32, y: f32) -> bool {
-    APP.with(|a| a.try_borrow().is_ok_and(|a| a.as_ref().is_some_and(|a| a.at(x, y).is_some())))
-}
+const CLASS: win::Class = win::Class { name: w!("WindowsShellTasks"), least: (720.0, 460.0), first: (980.0, 680.0) };
+const LANGUAGE: &str = "tasks-language.txt";
 
 struct App {
     h: HWND,
-    gfx: Rc<Gfx>,
-    layer: Layer,
-    _target: DesktopWindowTarget,
+    canvas: Canvas,
     orders: Sender<Order>,
     news: Receiver<News>,
     st: State,
@@ -79,47 +35,29 @@ struct App {
     dirty: bool,
     /// Numbers were asked for and have not come yet.
     waiting: bool,
-    /// Half of a character that comes in two.
-    half: Option<u16>,
+    typed: Typed,
     note_until: Option<Instant>,
 }
 
-fn language_file() -> Option<std::path::PathBuf> {
-    Some(std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("WindowsShell").join("tasks-language.txt"))
-}
-
 pub fn run(page: Page, lang: Option<Lang>) -> Result<()> {
-    unsafe {
-        RoInitialize(RO_INIT_SINGLETHREADED)?;
-        // Has to live as long as the thread.
-        let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
-        let kept = language_file().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Lang::Vi, |s| if s.trim() == "en" { Lang::En } else { Lang::Vi });
-        let look = Look::of_windows();
-        let st = State { page, lang: lang.unwrap_or(kept), look, elevated: sys::act::elevated(), ..Default::default() };
-        let h = win::create(st.t("Tác vụ", "Tasks"))?;
-        win::dress(h, look.pal.dark, look.clear);
-        let gfx = Gfx::new()?;
-        let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(h, false)?;
-        let layer = gfx.layer()?;
-        target.SetRoot(&layer.visual)?;
-        let (orders, news) = worker::start(h);
-        let mut app = App { h, gfx, layer, _target: target, orders, news, st, spots: vec![], port: Rect::default(), tall: 0.0, dirty: true, waiting: false, half: None, note_until: None };
-        app.ask();
-        if page == Page::Startup {
-            app.order(Order::Startup);
-        }
-        app.paint();
-        APP.with(|a| *a.borrow_mut() = Some(app));
-        let _ = ShowWindow(h, SW_SHOWNORMAL);
-        let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-        // Surfaces go before the thread's queue does.
-        drop(APP.with(|a| a.borrow_mut().take()));
-        Ok(())
+    // Has to live as long as the thread.
+    let _queue = canvas::start_thread()?;
+    let kept = if canvas::kept_english(LANGUAGE) { Lang::En } else { Lang::Vi };
+    let look = Look::of_windows();
+    let st = State { page, lang: lang.unwrap_or(kept), look, elevated: sys::act::elevated(), ..Default::default() };
+    let h = win::create(&CLASS, st.t("Tác vụ", "Tasks"))?;
+    win::dress(h, look.pal.dark, look.clear);
+    let canvas = Canvas::new(h)?;
+    let (orders, news) = worker::start(h);
+    let mut app = App { h, canvas, orders, news, st, spots: vec![], port: Rect::default(), tall: 0.0, dirty: true, waiting: false, typed: Typed::default(), note_until: None };
+    app.ask();
+    if page == Page::Startup {
+        app.order(Order::Startup);
     }
+    app.paint();
+    // The program goes before the thread's queue does.
+    win::run(h, Box::new(app));
+    Ok(())
 }
 
 impl App {
@@ -139,77 +77,6 @@ impl App {
         self.st.note = Some(s.into());
         self.note_until = Some(Instant::now() + Duration::from_secs(4));
         self.dirty = true;
-    }
-
-    fn on(&mut self, ev: Ev) {
-        match ev {
-            Ev::Move(x, y) => {
-                let over = self.at(x, y).map(|s| s.act.clone());
-                if over != self.st.hover {
-                    self.st.hover = over;
-                    self.dirty = true;
-                }
-            }
-            Ev::Leave => {
-                self.dirty |= self.st.hover.take().is_some();
-            }
-            Ev::Press(x, y, twice) => {
-                let on = self.at(x, y).map(|s| s.act.clone());
-                self.dirty = true;
-                self.st.focus = None;
-                if on != Some(Act::Search) {
-                    self.st.typing = false;
-                }
-                if let (true, Some(Act::Row(RowKey::Group(k)))) = (twice, &on) {
-                    let k = k.clone();
-                    self.act(Act::Toggle(k));
-                } else if let Some(Act::Row(_)) = on {
-                    self.act(on.clone().unwrap_or(Act::Cancel));
-                }
-                self.st.down = on;
-            }
-            Ev::Release(x, y) => {
-                let on = self.at(x, y).map(|s| s.act.clone());
-                let down = self.st.down.take();
-                self.dirty = true;
-                if let Some(a) = down.filter(|d| Some(d) == on.as_ref() && !matches!(d, Act::Row(_))) {
-                    self.act(a);
-                }
-            }
-            Ev::Wheel(n) if self.st.ask.is_none() => self.scroll_to(self.st.scroll - n * 3.0 * processes::ROW),
-            Ev::Wheel(_) => {}
-            Ev::Key(k, ctrl, shift) => self.key(k, ctrl, shift),
-            Ev::Char(c) => self.char(c),
-            Ev::Tick => {
-                if self.note_until.is_some_and(|t| t <= Instant::now()) {
-                    self.note_until = None;
-                    self.st.note = None;
-                    self.dirty = true;
-                }
-                if win::seen(self.h) {
-                    self.ask();
-                }
-            }
-            Ev::News => self.read_news(),
-            Ev::Size => {
-                let seen = win::seen(self.h);
-                win::tick(self.h, seen);
-                if seen {
-                    self.ask();
-                }
-                self.st.maximized = unsafe { IsZoomed(self.h) }.as_bool();
-                self.dirty = true;
-            }
-            Ev::Look => {
-                let l = Look::of_windows();
-                if l != self.st.look {
-                    self.st.look = l;
-                    win::dress(self.h, l.pal.dark, l.clear);
-                    self.dirty = true;
-                }
-            }
-            Ev::Display => self.dirty = true,
-        }
     }
 
     fn read_news(&mut self) {
@@ -344,10 +211,7 @@ impl App {
             Act::Language => {
                 self.st.lang = if self.st.lang == Lang::Vi { Lang::En } else { Lang::Vi };
                 let _ = unsafe { SetWindowTextW(self.h, &HSTRING::from(self.st.t("Tác vụ", "Tasks"))) };
-                if let Some(f) = language_file() {
-                    let _ = f.parent().map(std::fs::create_dir_all);
-                    let _ = std::fs::write(f, if self.st.lang == Lang::En { "en" } else { "vi" });
-                }
+                canvas::keep_language(LANGUAGE, self.st.lang == Lang::En);
             }
             Act::Elevate => {
                 let Ok(me) = std::env::current_exe() else { return };
@@ -473,15 +337,7 @@ impl App {
         if self.st.page != Page::Processes || self.st.ask.is_some() {
             return;
         }
-        let whole = match (self.half.take(), c) {
-            (_, 0xd800..=0xdbff) => {
-                self.half = Some(c);
-                return;
-            }
-            (Some(a), _) => char::decode_utf16([a, c]).next().and_then(|r| r.ok()),
-            (None, _) => char::from_u32(c as u32),
-        };
-        let Some(ch) = whole else { return };
+        let Some(ch) = self.typed.take(c) else { return };
         match ch {
             '\u{8}' => {
                 self.st.view.query.pop();
@@ -501,9 +357,105 @@ impl App {
         self.sort();
         self.dirty = true;
     }
+}
+
+impl Program for App {
+    fn covers(&self, x: f32, y: f32) -> bool {
+        self.at(x, y).is_some()
+    }
+
+    fn on(&mut self, ev: Ev) {
+        match ev {
+            Ev::Move(x, y) => {
+                let over = self.at(x, y).map(|s| s.act.clone());
+                if over != self.st.hover {
+                    self.st.hover = over;
+                    self.dirty = true;
+                }
+            }
+            Ev::Leave => {
+                self.dirty |= self.st.hover.take().is_some();
+            }
+            Ev::Press(x, y, twice) => {
+                let on = self.at(x, y).map(|s| s.act.clone());
+                self.dirty = true;
+                self.st.focus = None;
+                if on != Some(Act::Search) {
+                    self.st.typing = false;
+                }
+                if let (true, Some(Act::Row(RowKey::Group(k)))) = (twice, &on) {
+                    let k = k.clone();
+                    self.act(Act::Toggle(k));
+                } else if let Some(Act::Row(_)) = on {
+                    self.act(on.clone().unwrap_or(Act::Cancel));
+                }
+                self.st.down = on;
+            }
+            Ev::Release(x, y) => {
+                let on = self.at(x, y).map(|s| s.act.clone());
+                let down = self.st.down.take();
+                self.dirty = true;
+                if let Some(a) = down.filter(|d| Some(d) == on.as_ref() && !matches!(d, Act::Row(_))) {
+                    self.act(a);
+                }
+            }
+            Ev::Wheel(n) if self.st.ask.is_none() => self.scroll_to(self.st.scroll - n * 3.0 * processes::ROW),
+            Ev::Wheel(_) => {}
+            Ev::Key(k, ctrl, shift) => self.key(k, ctrl, shift),
+            Ev::Char(c) => self.char(c),
+            Ev::Tick => {
+                if self.note_until.is_some_and(|t| t <= Instant::now()) {
+                    self.note_until = None;
+                    self.st.note = None;
+                    self.dirty = true;
+                }
+                if win::seen(self.h) {
+                    self.ask();
+                }
+            }
+            Ev::News => self.read_news(),
+            Ev::Size => {
+                let seen = win::seen(self.h);
+                win::tick(self.h, seen);
+                if seen {
+                    self.ask();
+                }
+                self.st.maximized = unsafe { IsZoomed(self.h) }.as_bool();
+                self.dirty = true;
+            }
+            Ev::Look => {
+                let l = Look::of_windows();
+                if l != self.st.look {
+                    self.st.look = l;
+                    win::dress(self.h, l.pal.dark, l.clear);
+                    self.dirty = true;
+                }
+            }
+            Ev::Display => self.dirty = true,
+            Ev::Invoke(a) => {
+                // Only what is on the screen now.
+                if let Some(a) = a.downcast_ref::<Act>().filter(|a| self.spots.iter().any(|s| s.act == **a)).cloned() {
+                    self.st.typing = a == Act::Search;
+                    self.dirty = true;
+                    self.act(a);
+                }
+            }
+            Ev::Focus(a) => {
+                if let Some(a) = a.downcast_ref::<Act>() {
+                    self.st.typing = *a == Act::Search;
+                    self.st.focus = Some(a.clone());
+                    if matches!(a, Act::Row(_)) {
+                        self.act(a.clone());
+                    }
+                    self.dirty = true;
+                }
+            }
+            Ev::Lost | Ev::Once | Ev::Active(_) => {}
+        }
+    }
 
     fn paint(&mut self) {
-        if self.gfx.recover() {
+        if self.canvas.gfx.recover() {
             self.dirty = true;
         }
         // At most twice: a list that got shorter may leave us scrolled too far.
@@ -511,9 +463,8 @@ impl App {
             if !std::mem::take(&mut self.dirty) || unsafe { IsIconic(self.h) }.as_bool() {
                 return;
             }
-            let (w, h) = win::size(self.h);
             let mut out = (vec![], Rect::default(), 0.0, vec![]);
-            let done = self.layer.paint(w, h, win::scale(self.h), |p| {
+            let done = self.canvas.paint(self.h, |p| {
                 let mut ui = Ui::new(p, &self.st);
                 frame::draw(&mut ui);
                 out = (std::mem::take(&mut ui.spots), ui.port, ui.tall, std::mem::take(&mut ui.wanted));
@@ -528,6 +479,7 @@ impl App {
                 self.order(Order::Icon(path));
             }
             self.scroll_to(self.st.scroll);
+            window::uia::publish(self.h, self.st.t("Tác vụ", "Tasks"), win::scale(self.h), &self.spots, self.st.focus.as_ref());
         }
     }
 }

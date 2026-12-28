@@ -33,10 +33,10 @@ jobs:
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p setup
+      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p setup
       - name: It says what it should
         run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
-      - run: mkdir out && cp target/release/{smooth.exe,files.exe,tasks.exe,setup.exe} notes.md out && cd out && sha256sum -t smooth.exe files.exe tasks.exe setup.exe > SHA256SUMS.txt
+      - run: mkdir out && cp target/release/{smooth.exe,files.exe,tasks.exe,settings.exe,setup.exe} notes.md out && cd out && sha256sum -t smooth.exe files.exe tasks.exe settings.exe setup.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -75,6 +75,7 @@ jobs:
             out/smooth.exe
             out/files.exe
             out/tasks.exe
+            out/settings.exe
             out/setup.exe
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/smooth.exe out/files.exe out/tasks.exe out/setup.exe out/SHA256SUMS.txt --verify-tag --title "Smooth ${TAG#v}" --notes-file out/notes.md
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/smooth.exe out/files.exe out/tasks.exe out/settings.exe out/setup.exe out/SHA256SUMS.txt --verify-tag --title "Smooth ${TAG#v}" --notes-file out/notes.md
