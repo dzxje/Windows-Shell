@@ -1,0 +1,10 @@
+[package]
+name = "files-core"
+description = "What the file manager decides without Windows: sorting, selecting, history, names"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]

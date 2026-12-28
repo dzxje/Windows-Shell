@@ -1,0 +1,24 @@
+[package]
+name = "files"
+description = "A light file manager in the look of the bar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "files"
+path = "src/main.rs"
+
+[dependencies]
+files-core = { path = "../files-core" }
+smooth-shapes.workspace = true
+smooth-motion.workspace = true
+smooth-compose.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

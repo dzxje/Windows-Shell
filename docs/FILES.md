@@ -1,0 +1,21 @@
+# The file manager
+
+`files.exe` is a window of its own, in the look of the bar. It shares the crates `motion`, `shapes`, `compose`, and does not need the bar to run.
+
+## Rules
+
+1. **Never lose a file.** Copying, moving, deleting and renaming go through Windows' own engine (`IFileOperation`), with undo. Nothing here
+   overwrites or deletes with `std::fs`. Deleting means the Recycle Bin, unless the person asks for more and confirms it.
+2. **The window never waits for a disk.** Folders, icons, thumbnails, sizes and file jobs live on other threads and answer with messages. An
+   answer carries the number of the request; one that is no longer wanted is dropped.
+3. **Nothing runs when the window is closed**, and nothing runs when nothing happens. No service, no index, no start with Windows.
+4. **What can be decided without Windows is decided in `files-core`** and has tests.
+5. Goals: a window in under 100 ms, under 40 MB of private memory with one folder of 1,000 files open.
+
+## Parts
+
+| Where | What |
+|---|---|
+| `crates/files-core` | Entries, sorting, grouping, searching, selection, tabs with their history, paths and breadcrumbs, names, sizes and dates as text. No Windows, no drawing. |
+| `crates/files/src/os` | Reading folders, watching them, drives, known folders, icons, thumbnails, file jobs, clipboard, the menu of Windows. No drawing. |
+| `crates/files/src` | The window, the views, input. |
