@@ -1,10 +1,25 @@
 # Changes
 
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Barely: what they will notice, in plain words.
+those who use Windows Shell: what they will notice, in plain words.
 
 ## Next
 
+### Barely is now part of Windows Shell
+
+- One program instead of five: `WindowsShell.exe` is the taskbar, Files, Task Manager, Settings and the round buttons. They run together and
+  take less memory than before, most of all when several windows are open.
+- After the Start menu or a panel was open, the taskbar gives back more of the memory it needed for it.
+- A window that breaks down no longer takes anything else along, and quitting while Files is copying lets it finish first.
+- On the taskbar every window still has its own button, icon and name.
+- `setup.exe` takes over from the separate programs and keeps your settings, switches and what starts with Windows. Older copies find this
+  version as an update by themselves; run `setup.exe` once to bring everything together.
+- The taskbar is still made from [Smooth by fursonek](https://github.com/fursonek/smooth); all credits are in `CREDITS.md`.
+
+### More
+
+- Everything is in the language of Windows by itself: the bar, Files, Task Manager and Settings. Another one can still be chosen for all of them
+  under Settings → General of the bar.
 - A window you minimise shrinks into the icon of its app on the bar, and comes back out of it.
 
 ## 0.6.0-vi.7

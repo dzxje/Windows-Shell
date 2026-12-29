@@ -157,6 +157,11 @@ pub fn state(part: Part, exe: &str) -> Result<Status, Error> {
     plan::status(part, &WinRegistry::new(CLASSES), &journal_path(part)?, exe)
 }
 
+/// Whether folders, or Win+E, still open with that very program, if only in part.
+pub fn leads_here(part: Part, exe: &str) -> Result<bool, Error> {
+    plan::leads_to(part, &WinRegistry::new(CLASSES), exe)
+}
+
 /// Hands a command line to File Explorer. The same one twice within three seconds is not handed on again, so that nothing can
 /// go round in circles between it and us.
 pub fn explorer(line: &str) -> io::Result<()> {

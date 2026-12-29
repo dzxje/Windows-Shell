@@ -1,49 +1,20 @@
 //! Everything written outside the data folder: starting with Windows, the installed copy, and
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
-use crate::win::{call, Call};
 use smooth_core::i18n::tr;
 use smooth_core::store::write_atomic;
-use smooth_core::{APP, WAS};
-use smooth_platform::{apps, taskbar, util};
+use smooth_core::{APP, BEFORE, WAS};
+use smooth_platform::{one, util};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 use windows::core::{Error, HSTRING};
 use windows::Win32::Foundation::E_FAIL;
-use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Done = windows::core::Result<()>;
-
-const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-/// Task Manager's switch for it.
-const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const PUBLISHER: &str = "dzxje";
-
-/// Where an installed copy is. Its folder, its shortcut and its entry in *Installed apps* have the name of the program.
-#[derive(Clone, Copy, PartialEq)]
-struct Place(&'static str);
-const HERE: Place = Place(APP);
-/// Copies installed up to 0.6.0-vi.6. Updates leave them there; only `--install` moves them.
-const BEFORE: Place = Place(WAS);
-impl Place {
-    fn home(self) -> PathBuf {
-        folder("LOCALAPPDATA", "Programs").join(self.0)
-    }
-    fn program(self) -> PathBuf {
-        self.home().join(self.0.to_lowercase() + ".exe")
-    }
-    fn shortcut(self) -> PathBuf {
-        folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs").join(format!("{}.lnk", self.0))
-    }
-    fn entry(self) -> String {
-        format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{}", self.0)
-    }
-}
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -52,164 +23,56 @@ fn wrong(m: impl std::fmt::Display) -> Error {
     Error::new(E_FAIL, m.to_string())
 }
 
-/// Whoever switched it on under the earlier name still has it on.
 pub fn autostart() -> bool {
-    [APP, WAS].iter().any(|name| {
-        let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, name).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
-        !off && util::reg_text(HKEY_CURRENT_USER, RUN, name).is_some()
-    })
+    one::starts()
 }
 pub fn set_autostart(on: bool) -> Done {
-    for name in [APP, WAS] {
-        util::reg_delete(HKEY_CURRENT_USER, APPROVED, name);
-        util::reg_delete(HKEY_CURRENT_USER, RUN, name);
-    }
-    if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
-    } else {
-        Ok(())
-    }
+    one::set_starts(on, buttons::wanted())
 }
 
 fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
 
-/// Ask the running copy to leave, and wait until these files are free.
-fn stop(files: &[PathBuf]) -> Done {
-    if let Some(pid) = call(Call::Quit) {
-        crate::guard::ended(pid, Duration::from_secs(6));
+/// Installing and removing is the business of `setup.exe`, which lies beside this program wherever that came from.
+pub fn setup(what: &str) -> Done {
+    let setup = exe().with_file_name("setup.exe");
+    if !setup.is_file() {
+        return Err(wrong(format!("setup.exe? {}", setup.display())));
     }
-    let free = |f: &PathBuf| !f.exists() || std::fs::OpenOptions::new().write(true).open(f).is_ok();
-    for _ in 0..60 {
-        if files.iter().all(free) {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    Err(wrong(tr("Barely is still running")))
-}
-/// Take the shortcut and the entry of an installed copy out of Windows.
-fn sign_off(place: Place) {
-    let _ = std::fs::remove_file(place.shortcut());
-    if place == BEFORE && !HERE.program().exists() {
-        // The one it got with the new name.
-        let _ = std::fs::remove_file(HERE.shortcut());
-    }
-    crate::update::clean_beside(&place.program());
-    util::reg_delete_tree(HKEY_CURRENT_USER, &place.entry());
-}
-/// The last thing to do, because it may be this very program.
-fn delete(place: Place) -> Done {
-    let to = place.program();
-    if exe() == to {
-        // A running program cannot delete itself, so a command does it a moment later, when the guard has ended too:
-        // this one file, and its folder if nothing else is in it.
-        let line = format!("/C ping -n 8 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", to.display(), place.home().display());
-        Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
-    } else {
-        let _ = std::fs::remove_file(&to);
-        let _ = std::fs::remove_dir(place.home());
-    }
-    Ok(())
-}
-
-/// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.
-pub fn install() -> Done {
-    // Shortcuts are written by a COM object.
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
-    let (from, to) = (exe(), HERE.program());
-    if from != to {
-        stop(&[HERE.program(), BEFORE.program()].into_iter().filter(|f| *f != from).collect::<Vec<_>>())?;
-        std::fs::create_dir_all(HERE.home()).map_err(wrong)?;
-        std::fs::copy(&from, &to).map_err(wrong)?;
-    }
-    let path = to.to_string_lossy();
-    apps::write_link(&HERE.shortcut(), &path, "", tr("A shell for Windows 11"))?;
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
-    for (k, v) in [
-        ("DisplayName", APP),
-        ("DisplayVersion", env!("CARGO_PKG_VERSION")),
-        ("Publisher", PUBLISHER),
-        ("DisplayIcon", &path),
-        ("InstallLocation", &HERE.home().to_string_lossy()),
-        ("UninstallString", &format!("\"{path}\" --uninstall")),
-    ] {
-        util::reg_set_text(HKEY_CURRENT_USER, &HERE.entry(), k, v)?;
-    }
-    for (k, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
-        util::reg_set_u32(HKEY_CURRENT_USER, &HERE.entry(), k, v)?;
-    }
-    if from != to {
-        // From now on Windows starts the installed copy, not the downloaded one or the one from before the new name.
-        if autostart() || util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
-        }
-        for key in [RUN, APPROVED] {
-            util::reg_delete(HKEY_CURRENT_USER, key, WAS);
-        }
-        // The hooks of Claude Code follow by themselves when the new copy starts, its status line does not.
-        let _ = claude_moved(&BEFORE.program(), &to);
-        sign_off(BEFORE);
-        delete(BEFORE)?;
-        Command::new(&to).spawn().map_err(wrong)?;
-    }
-    Ok(())
+    // Not from the folder that may be removed.
+    Command::new(setup).arg(what).current_dir(std::env::temp_dir()).spawn().map(drop).map_err(wrong)
 }
 
 /// After an update: *Installed apps* in Windows should show the version that is there now.
 pub fn refresh() {
     let to = exe();
-    let Some(place) = [HERE, BEFORE].into_iter().find(|p| p.program() == to) else { return };
-    if util::reg_text(HKEY_CURRENT_USER, &place.entry(), "DisplayVersion").is_none() {
-        return;
+    // Also the names it had: a copy from then keeps its place until the installer moves it.
+    for name in ["WindowsShell", BEFORE, WAS] {
+        let entry = format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{name}");
+        let here = util::reg_text(HKEY_CURRENT_USER, &entry, "InstallLocation").is_some_and(|p| to.parent().is_some_and(|d| d.as_os_str().eq_ignore_ascii_case(p.trim_end_matches('\\'))));
+        if !here || util::reg_text(HKEY_CURRENT_USER, &entry, "DisplayVersion").is_none() {
+            continue;
+        }
+        let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, &entry, "DisplayVersion", env!("CARGO_PKG_VERSION"));
+        let _ = util::reg_set_u32(HKEY_CURRENT_USER, &entry, "EstimatedSize", size);
     }
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
-    let _ = util::reg_set_text(HKEY_CURRENT_USER, &place.entry(), "DisplayVersion", env!("CARGO_PKG_VERSION"));
-    let _ = util::reg_set_u32(HKEY_CURRENT_USER, &place.entry(), "EstimatedSize", size);
-}
-/// A copy installed before the new name shows it in Windows too. Only once the update has held: the copy before it, which takes over
-/// again if not, would no longer find its own.
-pub fn take_name() {
-    let entry = BEFORE.entry();
-    if exe() != BEFORE.program() || util::reg_text(HKEY_CURRENT_USER, &entry, "DisplayName").is_none_or(|n| n == APP) {
-        return;
-    }
-    let _ = util::reg_set_text(HKEY_CURRENT_USER, &entry, "DisplayName", APP);
-    let _ = util::reg_set_text(HKEY_CURRENT_USER, &entry, "Publisher", PUBLISHER);
-    let _ = std::fs::rename(BEFORE.shortcut(), HERE.shortcut());
 }
 
-/// Undo all of it. Settings and lists are deleted only when the user says so.
-pub fn uninstall() -> Done {
-    let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Barely from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
-        return Ok(());
+/// This copy takes the place of the one that was there: what Claude Code ran of it runs this one from now on.
+pub fn adopt(old: &Path) -> Result<(), String> {
+    claude_moved(old, &exe())
+}
+/// Before the program is removed: Claude Code gets back what it had. Lists and settings stay.
+pub fn let_go() -> Result<(), String> {
+    claude_undo()?;
+    claude_hooks(false)?;
+    // Both were only there to give back what the settings of Claude Code were.
+    for f in [earlier_line(), before_us(&claude_settings())] {
+        let _ = std::fs::remove_file(f);
     }
-    // One from before the new name, unless it is the original, whose versions have no `vi`.
-    let ours = || util::reg_text(HKEY_CURRENT_USER, &BEFORE.entry(), "DisplayVersion").is_some_and(|v| v.contains("-vi."));
-    let place = if exe() == BEFORE.program() || !HERE.program().exists() && ours() { BEFORE } else { HERE };
-    call(Call::Quit);
-    std::thread::sleep(Duration::from_millis(1500));
-    taskbar::restore();
-    let (line, hooks) = (claude_undo(), claude_hooks(false));
-    if line.is_ok() && hooks.is_ok() {
-        // Both were only there to give back what the settings of Claude Code were.
-        for f in [earlier_line(), before_us(&claude_settings())] {
-            let _ = std::fs::remove_file(f);
-        }
-    }
-    set_autostart(false)?;
-    sign_off(place);
-    // A folder chosen by a variable may hold more than our files.
-    let ours = util::var("HOME").is_none() && util::data_dir().exists();
-    if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
-        let _ = std::fs::remove_dir_all(util::data_dir());
-    } else if ours {
-        smooth_core::store::forget(&util::data_dir());
-    }
-    ask(tr("Barely has been removed."), MB_OK | MB_ICONINFORMATION);
-    delete(place)
+    Ok(())
 }
 
 pub fn failed(e: &Error) {
@@ -317,13 +180,23 @@ pub fn claude_setup() -> Result<(), String> {
     m.insert("statusLine".into(), line.into());
     write_settings(m)
 }
-/// A status line that ran this copy runs that one from now on.
+/// A status line and hooks that ran the one copy run the other from now on. Those of any third one stay.
 fn claude_moved(from: &Path, to: &Path) -> Result<(), String> {
+    use smooth_core::claude::{attach, attached_to};
     let mut m = read_settings()?;
-    let from = shell_path(from);
-    let Some(line) = line_of(&m).filter(|l| l.contains(FLAG) && l.contains(&from)).map(|l| l.replace(&from, &shell_path(to))) else { return Ok(()) };
-    m["statusLine"]["command"] = line.into();
-    write_settings(m)
+    let was = m.clone();
+    let (from, to) = (shell_path(from), shell_path(to));
+    if let Some(line) = line_of(&m).filter(|l| l.contains(FLAG) && l.contains(&from)).map(|l| l.replace(&from, &to)) {
+        m["statusLine"]["command"] = line.into();
+    }
+    if attached_to(&m, &from) {
+        attach(&mut m, &format!("{to} {}", smooth_core::claude::FLAG));
+    }
+    if m == was {
+        Ok(())
+    } else {
+        write_settings(m)
+    }
 }
 /// Give the user their own status line back, and forget what Claude Code told.
 pub fn claude_undo() -> Result<(), String> {

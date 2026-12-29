@@ -53,6 +53,8 @@ pub enum Cmd {
     SessionMute(String, bool),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
+    /// The thread keeps a sender for what Windows tells it, so it has to be told to end.
+    End,
 }
 
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
@@ -352,7 +354,7 @@ impl Ears {
     }
 }
 
-/// Runs until the sender is dropped.
+/// Runs until it is sent [`Cmd::End`].
 pub fn start(post: Post<Sound>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
@@ -459,10 +461,17 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     Err(_) => break,
                 },
             };
+            if matches!(next, Cmd::End) {
+                break;
+            }
             // A dragged slider sends many values; only the latest matters.
             while let Ok(c) = rx.try_recv() {
                 match (&next, &c) {
                     (_, Cmd::Refresh) => {}
+                    (_, Cmd::End) => {
+                        kept = Some(c);
+                        break;
+                    }
                     (Cmd::Refresh, _) | (Cmd::Volume(_), Cmd::Volume(_)) | (Cmd::MicMute(_), Cmd::MicMute(_)) => next = c,
                     (Cmd::Session(a, _), Cmd::Session(b, _)) if a == b => next = c,
                     (Cmd::Step(a), Cmd::Step(b)) => next = Cmd::Step(a + b),
@@ -475,6 +484,9 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         }
         for m in &mics {
             m.release(&on_volume, &on_session, &on_events);
+        }
+        if let Some(o) = open.take() {
+            let _ = o.1.UnregisterControlChangeNotify(&on_volume);
         }
         let _ = e.UnregisterEndpointNotificationCallback(&on_device);
     });

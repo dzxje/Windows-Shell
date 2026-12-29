@@ -1,14 +1,41 @@
 //! What needs no Windows: where the buttons are, how they are painted, and which programs are left alone.
 use std::collections::BTreeSet;
+#[cfg(windows)]
+pub mod over;
 
 /// The class of the window that `--quit` and the settings look for.
 pub const HOST: &str = "WindowsShellButtonsHost";
 /// The classes of our own windows, which have round buttons already.
 pub const OURS: [&str; 3] = ["SmoothFiles", "WindowsShellTasks", "WindowsShellSettings"];
-/// The entry that starts it with Windows.
+/// The entry that started them with Windows when they were a program of their own.
 pub const RUN_NAME: &str = "Windows Shell Buttons";
 /// The list of programs that keep their own, below `%LOCALAPPDATA%\WindowsShell`.
 pub const SKIP_FILE: &str = "buttons-skip.txt";
+
+/// Whether they are switched on: `1` or `0`, in the same folder.
+pub const STATE_FILE: &str = "buttons.txt";
+
+/// Whether they are to be there. Before that file there was only the entry that started them.
+#[cfg(windows)]
+pub fn wanted() -> bool {
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+    match state_file().and_then(|f| std::fs::read_to_string(f).ok()) {
+        Some(t) => t.trim() == "1",
+        None => smooth_platform::util::reg_text(HKEY_CURRENT_USER, smooth_platform::one::RUN_KEY, RUN_NAME).is_some(),
+    }
+}
+#[cfg(windows)]
+pub fn want(on: bool) -> std::io::Result<()> {
+    let file = state_file().ok_or_else(|| std::io::Error::other("LOCALAPPDATA is not set"))?;
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(file, if on { "1" } else { "0" })
+}
+#[cfg(windows)]
+fn state_file() -> Option<std::path::PathBuf> {
+    Some(std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty())?).join("WindowsShell").join(STATE_FILE))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

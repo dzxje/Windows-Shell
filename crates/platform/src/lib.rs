@@ -18,6 +18,7 @@ pub mod media;
 pub mod net;
 pub mod night;
 pub mod notify;
+pub mod one;
 pub mod pair;
 pub mod power;
 pub mod privacy;

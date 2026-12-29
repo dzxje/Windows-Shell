@@ -349,6 +349,9 @@ pub fn busy() -> bool {
 }
 
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    crate::one::caught(0, || unsafe { heard(code, w, l) }).unwrap_or_default()
+}
+unsafe fn heard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);

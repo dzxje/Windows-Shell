@@ -3,7 +3,6 @@
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FilesConfig {
-    pub english: bool,
     pub grid: bool,
     pub details: bool,
     pub hidden: bool,
@@ -14,8 +13,6 @@ impl FilesConfig {
         let mut c = FilesConfig::default();
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             match (k.trim(), v.trim()) {
-                ("lang", "en") => c.english = true,
-                ("lang", "vi") => c.english = false,
                 ("view", "grid") => c.grid = true,
                 ("view", "list") => c.grid = false,
                 ("pane", v) => c.details = v == "1",
@@ -30,7 +27,6 @@ impl FilesConfig {
 /// One choice to change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
-    English(bool),
     Grid(bool),
     Details(bool),
     Hidden(bool),
@@ -40,7 +36,6 @@ impl Change {
     fn line(self) -> (&'static str, &'static str) {
         let flag = |on| if on { "1" } else { "0" };
         match self {
-            Change::English(on) => ("lang", if on { "en" } else { "vi" }),
             Change::Grid(on) => ("view", if on { "grid" } else { "list" }),
             Change::Details(on) => ("pane", flag(on)),
             Change::Hidden(on) => ("hidden", flag(on)),
@@ -49,7 +44,6 @@ impl Change {
     /// Whether the file says what was wanted.
     pub fn holds(self, c: FilesConfig) -> bool {
         match self {
-            Change::English(v) => c.english == v,
             Change::Grid(v) => c.grid == v,
             Change::Details(v) => c.details == v,
             Change::Hidden(v) => c.hidden == v,
@@ -92,12 +86,12 @@ mod tests {
     fn a_missing_key_is_added_and_every_copy_of_one_is_changed() {
         assert_eq!(Change::Hidden(true).apply(""), "hidden=1\n");
         assert_eq!(Change::Details(false).apply("x=1"), "x=1\npane=0\n");
-        assert_eq!(Change::English(true).apply("lang=vi\r\n lang = vi \r\n"), "lang=en\r\nlang=en\r\n");
-        assert_eq!(Change::English(true).apply("\u{feff}lang=vi\n"), "lang=en\n");
+        assert_eq!(Change::Grid(true).apply("view=list\r\n view = list \r\n"), "view=grid\r\nview=grid\r\n");
+        assert_eq!(Change::Grid(true).apply("\u{feff}view=list\n"), "view=grid\n");
     }
     #[test]
     fn read_as_the_file_manager_reads_it() {
         assert_eq!(FilesConfig::parse("nonsense\nview=42"), FilesConfig::default());
-        assert_eq!(FilesConfig::parse("lang=en\nview=grid\ndetails=0\npane=1\nhidden=1\n"), FilesConfig { english: true, grid: true, details: true, hidden: true });
+        assert_eq!(FilesConfig::parse("lang=en\nview=grid\ndetails=0\npane=1\nhidden=1\n"), FilesConfig { grid: true, details: true, hidden: true });
     }
 }

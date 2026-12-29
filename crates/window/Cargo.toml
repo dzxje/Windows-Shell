@@ -12,5 +12,6 @@ smooth-shapes.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 smooth-compose.workspace = true
+smooth-platform.workspace = true
 windows.workspace = true
 windows-core.workspace = true

@@ -4,8 +4,8 @@
 //! A patch is owned by the window it covers, which keeps it right above that one at every moment. Windows then also ties the keyboard
 //! and the pointer of both together, and through us those of all programs: when one hung, a click on another took seconds to get
 //! there. So that tie is undone at once, see `create`.
-use buttons::{name_of, paint, skips, Kind, Look, HOST, OURS, SKIP_FILE};
-use smooth_platform::util;
+use crate::{name_of, paint, skips, Kind, Look, HOST, OURS, SKIP_FILE};
+use smooth_platform::{one, util};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
@@ -163,6 +163,9 @@ fn work() {
 }
 
 unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
+    one::caught(0, || unsafe { note(event, h, object, child) });
+}
+unsafe fn note(event: u32, h: HWND, object: i32, child: i32) {
     if event == EVENT_OBJECT_REORDER {
         // Of the windows themselves, not of what is in one.
         if h == GetDesktopWindow() {
@@ -190,6 +193,9 @@ fn x_of(l: LPARAM) -> i32 {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    one::caught(m, || unsafe { patch(h, m, w, l) }).unwrap_or_default()
+}
+unsafe fn patch(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let me = id(h);
     match m {
         WM_MOUSEMOVE => push(Ev::Pointer(me, x_of(l))),
@@ -213,6 +219,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    one::caught(m, || unsafe { hub(h, m, w, l) }).unwrap_or_default()
+}
+unsafe fn hub(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         WM_CLOSE | WM_ENDSESSION => PostQuitMessage(0),
         // Sent to the windows at the top, which a program that has nothing to lay over does not have otherwise.
@@ -874,7 +883,7 @@ unsafe extern "system" fn found(h: HWND, _: LPARAM) -> BOOL {
 pub fn run() -> Result<()> {
     unsafe {
         // One is enough.
-        let _one = CreateMutexW(None, true, w!("WindowsShellButtons"))?;
+        let one = Mutex(CreateMutexW(None, true, w!("WindowsShellButtons"))?);
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return Ok(());
         }
@@ -882,11 +891,12 @@ pub fn run() -> Result<()> {
         let name = HSTRING::from(HOST);
         for (class, f) in [(PCWSTR(name.as_ptr()), host as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), (PATCH, proc)] {
             let c = WNDCLASSW { lpfnWndProc: Some(f), hInstance: module, lpszClassName: class, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
-            if RegisterClassW(&c) == 0 {
+            // Switched off and on again in one process.
+            if RegisterClassW(&c) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
         }
-        CreateWindowExW(WS_EX_TOOLWINDOW, &name, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(module), None)?;
+        let me = CreateWindowExW(WS_EX_TOOLWINDOW, &name, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(module), None)?;
         STATE.with_borrow_mut(|s| {
             let (ask, asked) = channel();
             std::thread::spawn(move || measuring(asked));
@@ -895,37 +905,59 @@ pub fn run() -> Result<()> {
             s.front = id(GetForegroundWindow());
             s.skip = list().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| skips(&t)).unwrap_or_default();
         });
-        for (a, b) in [
+        let hooks = [
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
             (EVENT_OBJECT_DESTROY, EVENT_OBJECT_REORDER),
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
-        ] {
-            SetWinEventHook(a, b, None, Some(heard), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-        }
+        ]
+        .map(|(a, b)| SetWinEventHook(a, b, None, Some(heard), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
         let _ = EnumWindows(Some(found), LPARAM(0));
         work();
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             DispatchMessageW(&m);
         }
+        // The process may go on without them.
+        for h in hooks {
+            let _ = UnhookWinEvent(h);
+        }
+        let state = STATE.take();
+        for t in state.threads.values() {
+            let _ = UnhookWinEvent(HWINEVENTHOOK(t.0 as _));
+        }
+        for p in state.patches.values() {
+            let _ = DestroyWindow(hwnd(p.window));
+        }
+        drop(state);
+        drop(one);
+        // Last, since `quit` waits for this one.
+        let _ = DestroyWindow(me);
     }
     Ok(())
 }
 
-/// Asks the running one to end and waits a moment for it.
+struct Mutex(HANDLE);
+impl Drop for Mutex {
+    fn drop(&mut self) {
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// Whether they are there in this process.
+pub fn here() -> bool {
+    unsafe { FindWindowW(&HSTRING::from(HOST), None) }.is_ok_and(|h| smooth_platform::wins::pid(h) == std::process::id())
+}
+/// Whether they are there, in whatever process.
+pub fn there() -> bool {
+    unsafe { FindWindowW(&HSTRING::from(HOST), None) }.is_ok()
+}
+/// Asks the running ones to end and waits a moment for them.
 pub fn quit() {
     unsafe {
         let Ok(h) = FindWindowW(&HSTRING::from(HOST), None) else { return };
-        let mut pid = 0;
-        GetWindowThreadProcessId(h, Some(&mut pid));
-        let p = OpenProcess(PROCESS_SYNCHRONIZE, false, pid);
         let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
         let end = Instant::now() + Duration::from_secs(5);
-        if let Ok(p) = p {
-            WaitForSingleObject(p, 5000);
-            let _ = CloseHandle(p);
-        }
         while IsWindow(Some(h)).as_bool() && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(50));
         }

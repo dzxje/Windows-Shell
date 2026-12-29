@@ -2,7 +2,7 @@
 use setup::{inside, QUIET};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Threading::*;
@@ -49,6 +49,16 @@ pub fn all() -> Vec<Process> {
     out
 }
 
+/// The program that has a window of this class, if it runs.
+pub fn host(class: &str) -> Option<Process> {
+    unsafe {
+        let window = FindWindowW(&HSTRING::from(class), None).ok()?;
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, Some(&mut pid));
+        image(pid).map(|path| Process { pid, path })
+    }
+}
+
 pub fn within(folder: &Path) -> Vec<Process> {
     let folder = folder.to_string_lossy();
     all().into_iter().filter(|p| inside(&p.path, &folder)).collect()
@@ -72,15 +82,48 @@ fn wait(mut until: impl FnMut() -> bool, patience: Duration) {
     }
 }
 
+/// Starts a program and waits for it, but not for ever. Whether it ended and was content.
+pub fn ask(program: &Path, options: &[&str], patience: Duration) -> bool {
+    let Ok(mut p) = std::process::Command::new(program).args(options).current_dir(std::env::temp_dir()).spawn() else { return false };
+    let mut content = None;
+    wait(
+        || {
+            content = p.try_wait().ok().flatten().map(|s| s.success());
+            content.is_some()
+        },
+        patience,
+    );
+    content == Some(true)
+}
+/// Starts a program that is to stay, and waits for its window of this class. That it runs says little: it may be showing what went wrong.
+pub fn comes(program: &Path, options: &[&str], class: &str) -> bool {
+    let Ok(mut p) = std::process::Command::new(program).args(options).current_dir(std::env::temp_dir()).spawn() else { return false };
+    let pid = p.id();
+    let (mut there, mut ended) = (false, false);
+    wait(
+        || {
+            there = host(class).is_some_and(|h| h.pid == pid);
+            ended = !matches!(p.try_wait(), Ok(None));
+            there || ended
+        },
+        Duration::from_secs(20),
+    );
+    // And a moment later still.
+    if there {
+        std::thread::sleep(Duration::from_secs(1));
+        there = matches!(p.try_wait(), Ok(None));
+    }
+    there
+}
+
 /// Asks those of `names` that run from the folder to close, waits a little, and says which are still there.
 pub fn close(folder: &Path, names: &[String]) -> Vec<Process> {
+    let names: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
     let ours = || within(folder).into_iter().filter(|p| names.contains(&p.name())).collect::<Vec<_>>();
     let found = ours();
     // The shell has its own way to leave, which gives the taskbar back, and the round buttons have one too.
     for one in QUIET.iter().filter_map(|n| found.iter().find(|p| p.name() == *n)) {
-        if let Ok(mut quit) = std::process::Command::new(&one.path).arg("--quit").spawn() {
-            wait(|| !matches!(quit.try_wait(), Ok(None)), Duration::from_secs(15));
-        }
+        ask(Path::new(&one.path), &["--quit"], Duration::from_secs(15));
     }
     for p in found.iter().filter(|p| !QUIET.contains(&p.name().as_str())) {
         unsafe {

@@ -126,8 +126,6 @@ impl Config {
         let mut c = Config::default();
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             match (k.trim(), v.trim()) {
-                ("lang", "en") => c.lang = Lang::En,
-                ("lang", "vi") => c.lang = Lang::Vi,
                 ("view", "grid") => c.view = View::Grid,
                 ("view", "list") => c.view = View::List,
                 // Under its old name `details` it was on for everyone who had not chosen.
@@ -139,10 +137,12 @@ impl Config {
         c
     }
     pub fn text(&self) -> String {
-        format!("lang={}\nview={}\npane={}\nhidden={}\n", if self.lang == Lang::En { "en" } else { "vi" }, if self.view == View::Grid { "grid" } else { "list" }, self.details as u8, self.hidden as u8)
+        format!("view={}\npane={}\nhidden={}\n", if self.view == View::Grid { "grid" } else { "list" }, self.details as u8, self.hidden as u8)
     }
     pub fn load() -> Config {
-        std::fs::read_to_string(data_dir().join("config.txt")).map_or_else(|_| Config::default(), |t| Config::parse(&t))
+        let kept = std::fs::read_to_string(data_dir().join("config.txt")).map_or_else(|_| Config::default(), |t| Config::parse(&t));
+        // Not kept there: Vietnamese where Windows is, English everywhere else.
+        Config { lang: if smooth_platform::util::shown_language() == "vi" { Lang::Vi } else { Lang::En }, ..kept }
     }
     pub fn save(&self) {
         save("config.txt", &self.text());
@@ -180,19 +180,13 @@ impl Spot {
     }
 }
 
-pub fn crash_hook() {
-    std::panic::set_hook(Box::new(|info| {
-        save("crash.txt", &format!("{}\n{info}\n{}\n", env!("CARGO_PKG_VERSION"), std::backtrace::Backtrace::force_capture()));
-    }));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn config_and_place_survive_a_round_trip() {
-        let c = Config { lang: Lang::En, view: View::Grid, details: true, hidden: true };
+        let c = Config { lang: Lang::Vi, view: View::Grid, details: true, hidden: true };
         assert_eq!(Config::parse(&c.text()), c);
         assert_eq!(Config::parse("nonsense\nview=42"), Config::default());
         let s = Spot { x: -1900, y: 20, w: 1180, h: 720, maximised: true };

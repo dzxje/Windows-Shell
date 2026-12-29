@@ -1,7 +1,7 @@
 //! What a page consists of: headings and rows, each with at most one kind of control. Painting, keyboard, search and
 //! screen readers all work from this one list.
 use crate::catalog::{self, Page, GROUPS, LINKS};
-use crate::facts::{Facts, Program};
+use crate::facts::Facts;
 use crate::search;
 use files_core::text::{free_space, size, Lang};
 use takeover::Status;
@@ -14,10 +14,6 @@ pub enum Act {
     ClearSearch,
     /// Go to the setting with this key.
     Jump(&'static str),
-    /// The other language.
-    Language,
-    /// This language.
-    English(bool),
     ShellStart,
     ShellQuit,
     ShellSettings,
@@ -34,7 +30,6 @@ pub enum Act {
     },
     Details(bool),
     Hidden(bool),
-    FilesEnglish(bool),
     AppsDark(bool),
     SystemDark(bool),
     Transparency(bool),
@@ -216,13 +211,6 @@ impl Build {
         let value = on.unwrap_or(false);
         Control::Switch { on: value, able: on.is_some(), act: act(!value) }
     }
-    fn version(&self, p: &Program) -> String {
-        match (&p.path, &p.version) {
-            (None, _) => self.t("Chưa cài", "Not installed"),
-            (Some(_), Some(v)) => format!("{} {v}", self.t("Phiên bản", "Version")),
-            (Some(_), None) => self.t("Không rõ phiên bản", "Version unknown"),
-        }
-    }
     fn reading(&self) -> String {
         self.t("Đang đọc…", "Reading…")
     }
@@ -290,58 +278,52 @@ fn overview(b: &mut Build, f: &Facts) {
     let shell = if !known {
         wait.clone()
     } else {
-        let state = if p.shell_running { b.t("Đang chạy", "Running") } else { b.t("Chưa chạy", "Not running") };
-        format!("{state} · {}", b.version(&p.shell))
+        if p.shell_running {
+            b.t("Đang chạy", "Running")
+        } else {
+            b.t("Chưa chạy", "Not running")
+        }
     };
-    let open = if p.shell_running || !known {
-        b.button("Cài đặt Barely", "Barely settings", Act::ShellSettings, known)
-    } else {
-        b.button("Khởi động", "Start", Act::ShellStart, p.shell.path.is_some())
-    };
+    let open = if p.shell_running || !known { b.button("Cài đặt", "Settings", Act::ShellSettings, known) } else { b.button("Khởi động", "Start", Act::ShellStart, true) };
     b.row("overview.shell", shell, open);
     let files = if !known {
         wait.clone()
     } else {
-        let default = match p.default {
+        match p.default {
             Some(Status::On) => b.t("Đang là mặc định", "The default"),
             Some(Status::Off) => b.t("Không phải mặc định", "Not the default"),
             Some(Status::Partial) => b.t("Mặc định một phần", "Partly the default"),
             None => b.t("Không rõ", "Unknown"),
-        };
-        format!("{default} · {}", b.version(&p.files))
+        }
     };
-    let open = b.button("Mở Tệp", "Open Files", Act::OpenFiles, p.files.path.is_some());
+    let open = b.button("Mở Tệp", "Open Files", Act::OpenFiles, true);
     b.row("overview.files", files, open);
-    let tasks = if known { b.version(&p.tasks) } else { wait };
-    let open = b.button("Mở Tác vụ", "Open Task Manager", Act::OpenTasks, p.tasks.path.is_some());
-    b.row("overview.tasks", tasks, open);
+    let open = b.button("Mở Tác vụ", "Open Task Manager", Act::OpenTasks, true);
+    b.row("overview.tasks", "", open);
 }
 
 fn taskbar(b: &mut Build, f: &Facts) {
     let p = f.parts.clone().unwrap_or_default();
     let known = f.parts.is_some();
-    b.heading("Barely", "Barely");
-    let found = p.shell.path.is_some();
+    b.heading("Thanh tác vụ", "Taskbar");
     let state = if !known {
         b.reading()
-    } else if !found {
-        b.t("Không thấy barely.exe. Cài Windows Shell bằng setup.exe.", "barely.exe was not found. Install Windows Shell with setup.exe.")
     } else {
         let state = if p.shell_running { b.t("Đang chạy", "Running") } else { b.t("Chưa chạy", "Not running") };
-        format!("{state} · {}", p.shell.path.clone().unwrap_or_default())
+        format!("{state} · {}", p.path)
     };
-    let button = if p.shell_running { b.button("Thoát", "Quit", Act::ShellQuit, found) } else { b.button("Khởi động", "Start", Act::ShellStart, found) };
+    let button = if p.shell_running { b.button("Tắt", "Turn off", Act::ShellQuit, known) } else { b.button("Bật", "Turn on", Act::ShellStart, known) };
     b.row("taskbar.running", state, button);
     let sub = if p.shell_running {
-        b.t("Mở cửa sổ cài đặt riêng của Barely: thanh, đảo, phím tắt…", "Opens Barely's own window of settings: bar, islands, shortcuts…")
+        b.t("Thanh, đảo, menu Start, phím tắt…", "Bar, islands, Start menu, shortcuts…")
     } else {
-        b.t("Cần khởi động Barely trước; cài đặt của nó do chính Barely hiển thị.", "Start Barely first; it shows its settings itself.")
+        b.t("Cần bật thanh tác vụ trước.", "Turn the taskbar on first.")
     };
-    let open = b.button("Mở", "Open", Act::ShellSettings, found && p.shell_running);
+    let open = b.button("Mở", "Open", Act::ShellSettings, p.shell_running);
     b.row("taskbar.settings", sub, open);
-    let sub = b.t("Cho riêng tài khoản này, giống công tắc trong Barely và trong Task Manager.", "For this account only, the same switch as in Barely and in Task Manager.");
-    b.row("taskbar.autostart", sub, Build::switch((known && found).then_some(p.shell_autostart), Act::ShellAutostart));
-    let note = b.t("Thoát Barely sẽ trả lại thanh tác vụ của Windows.", "Quitting Barely gives the Windows taskbar back.");
+    let sub = b.t("Cho riêng tài khoản này, giống công tắc trong cài đặt của thanh tác vụ.", "For this account only, the same switch as in the settings of the taskbar.");
+    b.row("taskbar.autostart", sub, Build::switch(known.then_some(p.shell_autostart), Act::ShellAutostart));
+    let note = b.t("Tắt đi thì thanh tác vụ của Windows trở lại; các cửa sổ đang mở vẫn còn.", "Turned off, the taskbar of Windows is back; open windows stay.");
     b.note(note);
 }
 
@@ -351,14 +333,11 @@ fn files(b: &mut Build, f: &Facts) {
     let known = f.parts.is_some();
     for (key, state, act) in [("files.default", p.default, Act::Default as fn(bool) -> Act), ("files.win-e", p.win_e, Act::WinE)] {
         let on = state == Some(Status::On);
-        // Without files.exe there is nothing to switch to; switching off always works.
-        let able = known && state.is_some() && (on || p.files.path.is_some());
+        let able = known && state.is_some();
         let sub = if !known {
             b.reading()
-        } else if p.files.path.is_none() && !on {
-            b.t("Không thấy files.exe.", "files.exe was not found.")
         } else if on && key == "files.win-e" && !p.shell_running {
-            b.t("Bật. Trên Windows 11 mới cần Barely đang chạy.", "On. Newer versions of Windows 11 need Barely to be running.")
+            b.t("Bật. Trên Windows 11 mới cần bật thanh tác vụ.", "On. Newer versions of Windows 11 need the taskbar to be on.")
         } else {
             b.default_state(state)
         };
@@ -374,7 +353,6 @@ fn files(b: &mut Build, f: &Facts) {
     let segments =
         |b: &Build, pairs: [(&str, &str, Act, bool); 2]| Control::Segments(pairs.into_iter().map(|(vi, en, act, chosen)| Choice { label: b.t(vi, en), act, chosen: c.is_some() && chosen }).collect());
     let grid = c.is_some_and(|c| c.grid);
-    let english = c.is_some_and(|c| c.english);
     if c.is_none() {
         let s = b.t("Không đọc được config.txt của Tệp nên không sửa gì trong đó.", "The config.txt of Files cannot be read, so nothing in it is changed.");
         b.note(s);
@@ -383,8 +361,6 @@ fn files(b: &mut Build, f: &Facts) {
     b.row("files.view", "", view);
     b.row("files.details", "", Build::switch(c.map(|c| c.details), Act::Details));
     b.row("files.hidden", "", Build::switch(c.map(|c| c.hidden), Act::Hidden));
-    let language = segments(b, [("Tiếng Việt", "Tiếng Việt", Act::FilesEnglish(false), !english), ("English", "English", Act::FilesEnglish(true), english)]);
-    b.row("files.language", "", language);
     let note = b.t("Cửa sổ Tệp đang mở giữ lựa chọn cũ; hãy đóng nó trước khi đổi.", "An open window of Files keeps its old choices; close it before changing them.");
     b.note(note);
 }
@@ -416,15 +392,12 @@ fn look(b: &mut Build, f: &Facts) {
 fn round_buttons(b: &mut Build, f: &Facts) {
     b.heading("Cửa sổ của mọi chương trình", "The windows of every program");
     let p = f.parts.clone().unwrap_or_default();
-    let found = p.buttons.path.is_some();
     let sub = if f.parts.is_none() {
         b.reading()
-    } else if !found {
-        b.t("Không thấy buttons.exe. Cài Windows Shell bằng setup.exe.", "buttons.exe was not found. Install Windows Shell with setup.exe.")
     } else {
         b.t("Vẽ đè lên nút gốc ở góc phải, kể cả sau khi khởi động lại máy", "Drawn over the original ones at the right, also after a restart")
     };
-    b.row("look.buttons", sub, Build::switch(found.then_some(p.buttons_on), Act::Buttons));
+    b.row("look.buttons", sub, Build::switch(f.parts.is_some().then_some(p.buttons_on), Act::Buttons));
     let sub = if p.buttons_skip.is_empty() {
         b.t("Bấm chuột phải vào nút tròn để giữ nút gốc cho một chương trình.", "Press the right mouse button on the round ones to keep the original ones of a program.")
     } else {
@@ -470,24 +443,21 @@ fn system(b: &mut Build) {
 
 fn about(b: &mut Build, f: &Facts, version: &str) {
     b.heading("Windows Shell", "Windows Shell");
-    let p = f.parts.clone().unwrap_or_default();
-    let of = |name: &str, p: &Program| format!("{name} {}", p.version.clone().unwrap_or_else(|| "—".into()));
-    let parts = if f.parts.is_some() { [of("Barely", &p.shell), of("Tệp", &p.files), of("Tác vụ", &p.tasks)].join(" · ") } else { b.reading() };
+    let parts = b.t("Thanh tác vụ, Tệp, Tác vụ, Cài đặt và nút tròn trong một chương trình.", "Taskbar, Files, Task Manager, Settings and round buttons in one program.");
     b.row("about.version", parts, Control::Value(version.to_string()));
     b.row("about.licence", "GNU General Public License v3.0", Control::Value("GPL-3.0".into()));
     let sub = b.t("Thanh tác vụ dựa trên Smooth của fursonek và những người đóng góp.", "The taskbar is based on Smooth by fursonek and its contributors.");
     b.row("about.credit", sub, Control::None);
     b.row("about.source", "github.com/dzxje/Windows-Shell", Control::Link(Act::Source));
-    b.row("about.language", "", {
-        let english = b.lang == Lang::En;
-        Control::Segments(vec![Choice { label: "Tiếng Việt".into(), act: Act::English(false), chosen: !english }, Choice { label: "English".into(), act: Act::English(true), chosen: english }])
-    });
+    let sub = b.t("Tự theo ngôn ngữ của Windows, cho mọi cửa sổ và thanh tác vụ.", "Follows the language of Windows, in every window and on the taskbar.");
+    b.row("about.language", sub, Control::Link(Act::Link("ms-settings:regionlanguage")));
 
     b.heading("Hoàn tác", "Undo");
     let sub = b.t("Thư mục và Win+E lại mở như trước khi dùng Tệp.", "Folders and Win+E open as they did before Files.");
     let button = b.button("Khôi phục", "Restore", Act::Restore, true);
     b.row("about.restore", sub, button);
     left_alone(b, f);
+    let p = f.parts.clone().unwrap_or_default();
     let sub = if p.setup.is_some() {
         b.t("Chạy trình cài đặt; nó sẽ hỏi lại trước khi gỡ.", "Runs the installer, which asks before it removes anything.")
     } else {
@@ -540,10 +510,8 @@ mod tests {
             f.parts.as_mut().unwrap().default = Some(status);
             assert_eq!(switch(&f), Some((on, true)));
         }
-        f.parts.as_mut().unwrap().files.path = None;
+        f.parts.as_mut().unwrap().default = None;
         assert_eq!(switch(&f), Some((false, false)));
-        f.parts.as_mut().unwrap().default = Some(Status::On);
-        assert_eq!(switch(&f), Some((true, true)));
     }
     #[test]
     fn a_switch_that_moved_is_still_the_same_control() {

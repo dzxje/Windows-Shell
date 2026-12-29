@@ -1,9 +1,10 @@
 //! A thread that does everything that can take a while. It sleeps until it is told to do something, and after a change it
 //! reads back what is really so.
-use crate::sys::parts::{self, Failed, Versions};
+use crate::sys::parts::{self, Failed};
 use crate::sys::{machine, personal, sound};
 use settings::config::{Change, FilesConfig};
 use settings::facts::{Looks, Machine, Parts, Sound};
+use smooth_platform::one::Kind;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use window::win::NEWS;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -19,7 +20,7 @@ pub enum Order {
     ShellQuit,
     ShellSettings,
     Autostart(bool),
-    Open(&'static str),
+    Open(Kind),
     Default(takeover::Part, bool),
     Restore,
     Files(Change),
@@ -80,7 +81,6 @@ pub fn start(win: HWND) -> (Sender<Order>, Tell, Receiver<News>) {
 }
 
 fn serve(inbox: Receiver<Order>, to: &Tell) {
-    let mut versions = Versions::default();
     let mut waiting: Option<Order> = None;
     loop {
         let Some(mut order) = waiting.take().or_else(|| inbox.recv().ok()) else { return };
@@ -100,8 +100,8 @@ fn serve(inbox: Receiver<Order>, to: &Tell) {
                 to.tell(News::Failed(what, why));
             }
         };
-        let read = |versions: &mut Versions| {
-            to.tell(News::Parts(Box::new(parts::read(versions))));
+        let read = || {
+            to.tell(News::Parts(Box::new(parts::read())));
             to.tell(News::FilesConfig(parts::files_config()));
             to.tell(News::Looks(personal::read()));
         };
@@ -111,28 +111,28 @@ fn serve(inbox: Receiver<Order>, to: &Tell) {
         };
         match order {
             Order::Machine => to.tell(News::Machine(machine::read())),
-            Order::Read => read(&mut versions),
+            Order::Read => read(),
             Order::ShellStart => {
                 outcome(parts::start_shell());
-                read(&mut versions);
+                read();
             }
             Order::ShellQuit => {
                 outcome(parts::quit_shell());
-                read(&mut versions);
+                read();
             }
             Order::ShellSettings => outcome(parts::shell_settings()),
             Order::Autostart(on) => {
                 outcome(parts::set_autostart(on));
-                read(&mut versions);
+                read();
             }
-            Order::Open(exe) => outcome(parts::open(exe)),
+            Order::Open(kind) => outcome(parts::open(kind)),
             Order::Default(..) | Order::Restore => {
                 let done = if let Order::Default(part, on) = order { parts::set_default(part, on) } else { parts::restore() };
                 match done {
                     Ok(left) => to.tell(News::Left(left)),
                     Err(e) => outcome(Err(e)),
                 }
-                read(&mut versions);
+                read();
             }
             Order::Files(change) => {
                 outcome(parts::change_files(change));
@@ -146,11 +146,11 @@ fn serve(inbox: Receiver<Order>, to: &Tell) {
             }
             Order::Buttons(on) => {
                 outcome(parts::set_buttons(on));
-                read(&mut versions);
+                read();
             }
             Order::ButtonsAll => {
                 outcome(parts::buttons_everywhere());
-                read(&mut versions);
+                read();
             }
             Order::Volume(x) => level(sound::set_volume(x)),
             Order::Mute(on) => level(sound::set_mute(on)),

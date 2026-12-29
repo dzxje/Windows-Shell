@@ -99,6 +99,20 @@ impl Part {
     }
 }
 
+/// The one program that everything is in. Before it, Tệp was a program of its own, `files.exe`.
+const APP: &str = "windowsshell.exe";
+const OPTION: &str = "--files ";
+
+/// What has to follow the program before the thing to open.
+fn option(exe: &str) -> &'static str {
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or(exe);
+    if name.eq_ignore_ascii_case(APP) {
+        OPTION
+    } else {
+        ""
+    }
+}
+
 fn command_key(class: &str, verb: &str) -> String {
     format!(r"{class}\shell\{verb}\command")
 }
@@ -119,7 +133,7 @@ pub fn wanted(part: Part, exe: &str) -> Vec<Wanted> {
         let command = command_key(class, verb);
         add(command.clone(), MARK, MARK_VALUE);
         add(command.clone(), DELEGATE, "");
-        add(command, "", &format!("\"{exe}\" {tail}"));
+        add(command, "", &format!("\"{exe}\" {}{tail}", option(exe)));
         // The classes of folders and drives name no default verb of their own; with one, ours is taken.
         if verb == "open" {
             add(format!(r"{class}\shell"), "", "open");
@@ -180,7 +194,9 @@ fn chain(key: &str) -> impl Iterator<Item = &str> {
 /// Whether a command is one that we write, whatever folder the program is in.
 fn our_shape(command: &str) -> bool {
     let lower = command.to_lowercase();
-    GROUPS.iter().any(|(_, _, tail)| lower.strip_suffix(&format!("files.exe\" {}", tail.to_lowercase())).is_some_and(|front| front.starts_with('"')))
+    [("files.exe", ""), (APP, OPTION)]
+        .iter()
+        .any(|(name, option)| GROUPS.iter().any(|(_, _, tail)| lower.strip_suffix(&format!("\\{name}\" {option}{}", tail.to_lowercase())).is_some_and(|front| front.starts_with('"'))))
 }
 
 /// The program in the command of Win+E, if that command is ours.
@@ -192,8 +208,21 @@ pub(crate) fn win_e(reg: &dyn Registry) -> Option<String> {
         return None;
     }
     let command = reg.get(&key, "").ok()??.as_text();
-    let exe = command.strip_prefix('"')?.strip_suffix(&format!("\" {tail}"))?;
+    let (exe, rest) = command.strip_prefix('"')?.split_once('"')?;
+    if rest.trim_start() != format!("{}{tail}", option(exe)) {
+        return None;
+    }
     our_shape(&command).then(|| exe.to_string())
+}
+
+/// Whether something of this part still opens with that very program.
+pub fn leads_to(part: Part, reg: &dyn Registry, exe: &str) -> Result<bool, Error> {
+    for w in wanted(part, exe).into_iter().filter(|w| w.name.is_empty() && w.key.ends_with("command")) {
+        if reg.get(&w.key, "")?.as_ref() == Some(&w.value) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Removes what carries our marker, for when there is no journal to go by. What was there before is not known.

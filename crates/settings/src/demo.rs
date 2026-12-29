@@ -1,10 +1,9 @@
 //! An invented computer, for pictures and tests.
 use crate::config::FilesConfig;
-use crate::facts::{Facts, Looks, Machine, Parts, Program, Sound};
+use crate::facts::{Facts, Looks, Machine, Parts, Sound};
 use takeover::Status;
 
 pub fn facts() -> Facts {
-    let program = |name: &str| Program { path: Some(format!(r"C:\Users\an\AppData\Local\Programs\WindowsShell\{name}")), version: Some("0.6.0".into()) };
     Facts {
         machine: Some(Machine {
             name: "MAY-CUA-AN".into(),
@@ -16,12 +15,9 @@ pub fn facts() -> Facts {
             disk_total: 475 << 30,
         }),
         parts: Some(Parts {
-            shell: program("barely.exe"),
+            path: r"C:\Users\an\AppData\Local\Programs\WindowsShell\WindowsShell.exe".into(),
             shell_running: true,
             shell_autostart: true,
-            files: program("files.exe"),
-            tasks: program("tasks.exe"),
-            buttons: program("buttons.exe"),
             buttons_on: false,
             buttons_skip: vec![],
             setup: Some(r"C:\Users\an\AppData\Local\Programs\WindowsShell\setup.exe".into()),

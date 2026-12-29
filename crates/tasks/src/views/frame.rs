@@ -60,15 +60,11 @@ fn nav_column(ui: &mut Ui, mut nav: Rect, compact: bool) {
         nav_entry(ui, r, icon, label, Act::Page(page), active, compact);
     }
 
-    let lang_r = nav.cut_bottom(34.0);
     if !ui.st.elevated {
-        nav.cut_bottom(2.0);
         let elev_r = nav.cut_bottom(34.0);
         let elev_label = ui.t("Chạy với quyền quản trị", "Run as administrator");
         nav_footer(ui, elev_r, '\u{E7EF}', elev_label, Act::Elevate, compact);
     }
-    let lang_label = ui.t("English", "Tiếng Việt");
-    nav_footer(ui, lang_r, '\u{E774}', lang_label, Act::Language, compact);
 }
 
 fn draw_ask(ui: &mut Ui, ask: &Ask) {

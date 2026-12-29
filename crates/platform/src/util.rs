@@ -51,7 +51,7 @@ pub fn data_dir() -> PathBuf {
 /// What was kept under the earlier name stays there. The copy before an update watches over the new one, and takes its place
 /// again if it does not start, and both only find each other and the settings in the same folder.
 fn data_in(base: &Path) -> PathBuf {
-    let (now, was) = (base.join(smooth_core::APP), base.join(smooth_core::WAS));
+    let (now, was) = (base.join(smooth_core::BEFORE), base.join(smooth_core::WAS));
     if was.is_dir() && !now.is_dir() {
         was
     } else {
@@ -208,6 +208,11 @@ fn language_name(id: u16) -> String {
     let mut name = [0u16; 85];
     unsafe { windows::Win32::Globalization::LCIDToLocaleName(id as u32, Some(&mut name), 0) };
     text(&name)
+}
+/// The language everything of ours is shown in: that of Windows, unless the settings of the bar name another.
+pub fn shown_language() -> &'static str {
+    let chosen = smooth_core::config::Config::load(&data_dir().join("config.toml")).general.language;
+    smooth_core::i18n::resolve(&chosen, smooth_core::i18n::detect(&ui_language()))
 }
 /// The languages of the keyboards the user can switch between.
 pub fn typed_languages() -> Vec<String> {

@@ -69,6 +69,13 @@ impl Gfx {
             if self.d3d.borrow().GetDeviceRemovedReason().is_ok() {
                 return false;
             }
+        }
+        self.renew()
+    }
+    /// A new graphics device in place of the old one, which takes along everything it has gathered while painting: some of that
+    /// is not given back by [`Gfx::trim`]. Returns true when everything must be repainted.
+    pub fn renew(&self) -> bool {
+        unsafe {
             let made = (|| -> Result<()> {
                 let d3d = d3d_device()?;
                 let device = self.factory.CreateDevice(&d3d.cast::<IDXGIDevice>()?)?;
@@ -127,6 +134,12 @@ impl Gfx {
             read.Unmap()?;
             Ok(out)
         }
+    }
+}
+
+impl Drop for Gfx {
+    fn drop(&mut self) {
+        let _ = self.compositor.Close();
     }
 }
 

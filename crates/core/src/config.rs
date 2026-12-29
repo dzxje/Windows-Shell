@@ -154,6 +154,8 @@ pub struct Config {
 pub struct General {
     /// `auto`, or the code of one of the languages in `i18n`.
     pub language: String,
+    /// Written since the language follows Windows by itself. Earlier versions wrote `vi` for everybody, without asking.
+    pub language_asked: bool,
     pub name: String,
     pub size: Size,
     pub replace_taskbar: bool,
@@ -420,7 +422,8 @@ impl General {
 impl Default for General {
     fn default() -> Self {
         Self {
-            language: "vi".into(),
+            language: crate::i18n::AUTO.into(),
+            language_asked: true,
             name: String::new(),
             size: Size::Normal,
             replace_taskbar: true,
@@ -561,6 +564,9 @@ impl Config {
             ai: section(&t, "ai"),
             shortcuts: section(&t, "shortcuts"),
         };
+        if c.general.language == "vi" && t.get("general").is_some_and(|g| g.get("language_asked").is_none()) {
+            c.general.language = crate::i18n::AUTO.into();
+        }
         c.repair();
         c
     }
@@ -718,6 +724,11 @@ mod tests {
             assert_eq!(c.general.language, lang);
         }
         assert_eq!(Config::parse("[general]\nlanguage = \"unknown\"\n").general.language, "auto");
+        // Nobody chose that one, unless it says so.
+        let mut c = Config::parse("[general]\nlanguage = \"vi\"\n");
+        assert_eq!(c.general.language, "auto");
+        c.general.language = "vi".into();
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]
     fn one_bad_value_costs_one_value() {

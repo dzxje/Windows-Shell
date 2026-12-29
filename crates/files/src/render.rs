@@ -16,7 +16,6 @@ use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
 use windows::core::*;
 use windows::Win32::Foundation::E_INVALIDARG;
-use windows::Win32::System::WinRT::*;
 
 /// The room of wallpaper around the window.
 const AROUND: f32 = 40.0;
@@ -144,9 +143,7 @@ pub fn run(args: &[String]) -> Result<()> {
             other => scale = other.strip_prefix("scale=").and_then(|s| s.parse().ok()).filter(|s| (0.5..=4.0).contains(s)).ok_or_else(|| Error::new(E_INVALIDARG, format!("unknown: {other}")))?,
         }
     }
-    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
-    let options = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
-    let _queue = unsafe { CreateDispatcherQueueController(options)? };
+    let _thread = smooth_compose::thread::Thread::new()?;
     let st = scene(view, lang, look).ok_or_else(|| Error::new(E_INVALIDARG, format!("views: {VIEWS}")))?;
     let gfx = Gfx::new()?;
     let (w, h) = (st.size.0 + 2.0 * AROUND, st.size.1 + 2.0 * AROUND);

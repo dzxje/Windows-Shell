@@ -1,4 +1,4 @@
-//! What `files.exe` is asked to open: by a person, a shortcut, or the verbs written while it is the default.
+//! What Tệp is asked to open: by a person, a shortcut, or the verbs written while it is the default.
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Open {
@@ -38,7 +38,9 @@ fn quoted(arg: &str) -> String {
     }
 }
 
+/// What follows `--files`, which may still be in front.
 pub fn parse(args: &[String]) -> Open {
+    let args = if args.first().is_some_and(|a| a == "--files") { &args[1..] } else { args };
     let Some(first) = args.first() else { return Open::Usual };
     let lower = first.to_ascii_lowercase();
     if lower == "--this-pc" || lower == THIS_PC {
@@ -74,6 +76,9 @@ mod tests {
         assert_eq!(p(&[r"\\server\share"]), Open::Folder(r"\\server\share".into()));
         assert_eq!(p(&[r"..\x"]), Open::Folder(r"..\x".into()));
         assert_eq!(p(&["--this-pc"]), Open::ThisPc);
+        assert_eq!(p(&["--files"]), Open::Usual);
+        assert_eq!(p(&["--files", r"C:\a b"]), Open::Folder(r"C:\a b".into()));
+        assert_eq!(p(&["--files", "--this-pc"]), Open::ThisPc);
         assert_eq!(p(&["::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"]), Open::ThisPc);
     }
     #[test]

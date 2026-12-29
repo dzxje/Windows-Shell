@@ -5,6 +5,7 @@ use crate::ui::{Spot, Ui};
 use crate::views::{frame, processes, table};
 use crate::worker::{self, News, Order, Want};
 use smooth_compose::Bitmap;
+use smooth_platform::one;
 use smooth_shapes::Rect;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -14,14 +15,13 @@ use tasks_core::text::Lang;
 use window::canvas::{self, Canvas, Typed};
 use window::look::Look;
 use window::win::{self, Ev, Program};
-use windows::core::{h, w, Result, HSTRING};
+use windows::core::{h, Result, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: win::Class = win::Class { name: w!("WindowsShellTasks"), least: (720.0, 460.0), first: (980.0, 680.0) };
-const LANGUAGE: &str = "tasks-language.txt";
+const CLASS: win::Class = win::Class { kind: one::Kind::Tasks, least: (720.0, 460.0), first: (980.0, 680.0) };
 
 struct App {
     h: HWND,
@@ -39,12 +39,20 @@ struct App {
     note_until: Option<Instant>,
 }
 
+/// Vietnamese where Windows is, English everywhere else.
+fn shown() -> Lang {
+    if smooth_platform::util::shown_language() == "vi" {
+        Lang::Vi
+    } else {
+        Lang::En
+    }
+}
+
 pub fn run(page: Page, lang: Option<Lang>) -> Result<()> {
     // Has to live as long as the thread.
     let _queue = canvas::start_thread()?;
-    let kept = if canvas::kept_english(LANGUAGE) { Lang::En } else { Lang::Vi };
     let look = Look::of_windows();
-    let st = State { page, lang: lang.unwrap_or(kept), look, elevated: sys::act::elevated(), ..Default::default() };
+    let st = State { page, lang: lang.unwrap_or_else(shown), look, elevated: sys::act::elevated(), ..Default::default() };
     let h = win::create(&CLASS, st.t("Tác vụ", "Tasks"))?;
     win::dress(h, look.pal.dark, look.clear);
     let canvas = Canvas::new(h)?;
@@ -367,16 +375,10 @@ impl App {
                 s.enabled = !s.enabled;
                 self.order(Order::Switch(item.clone(), !item.enabled));
             }
-            Act::Language => {
-                self.st.lang = if self.st.lang == Lang::Vi { Lang::En } else { Lang::Vi };
-                let _ = unsafe { SetWindowTextW(self.h, &HSTRING::from(self.st.t("Tác vụ", "Tasks"))) };
-                canvas::keep_language(LANGUAGE, self.st.lang == Lang::En);
-                self.sort();
-            }
             Act::Elevate => {
                 let Ok(me) = std::env::current_exe() else { return };
                 // Above 32 means it started; otherwise the question of Windows was answered with no.
-                let r = unsafe { ShellExecuteW(None, h!("runas"), &HSTRING::from(me.as_os_str()), None, None, SW_SHOWNORMAL) };
+                let r = unsafe { ShellExecuteW(None, h!("runas"), &HSTRING::from(me.as_os_str()), &HSTRING::from(format!("{} {}", one::Kind::Tasks.flag(), one::APART)), None, SW_SHOWNORMAL) };
                 if r.0 as usize > 32 {
                     self.post(WM_CLOSE);
                 }
@@ -715,8 +717,4 @@ impl Program for App {
             window::uia::publish(self.h, self.st.t("Tác vụ", "Tasks"), win::scale(self.h), &self.spots, self.st.focus.as_ref());
         }
     }
-}
-
-pub fn failed(e: &windows::core::Error) {
-    unsafe { MessageBoxW(None, &HSTRING::from(e.to_string()), w!("Tác vụ"), MB_ICONERROR) };
 }

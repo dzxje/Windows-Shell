@@ -47,7 +47,7 @@ pub fn clean_beside(exe: &Path) {
 }
 
 /// GitHub shows a private repository only to those who have signed in, and `gh` has, if it is there.
-/// Barely itself never sees a password or a token.
+/// This program itself never sees a password or a token.
 fn gh(args: &[&str]) -> Option<Vec<u8>> {
     let out = Command::new("gh").arg("api").args(args).stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).output().ok()?;
     out.status.success().then_some(out.stdout)
@@ -109,8 +109,8 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool, may: impl Fn() ->
         f.sync_all()
     };
     // A folder that belongs to administrators, for example.
-    write().map_err(|e| format!("{} {e}", tr("Barely cannot change its own file:")))?;
-    if !says(&new).is_some_and(|s| [smooth_core::APP, smooth_core::WAS].iter().any(|n| s == format!("{n} {}", r.version))) {
+    write().map_err(|e| format!("{} {e}", tr("Windows Shell cannot change its own file:")))?;
+    if !says(&new).is_some_and(|s| [smooth_core::APP, smooth_core::BEFORE, smooth_core::WAS].iter().any(|n| s == format!("{n} {}", r.version))) {
         let _ = std::fs::remove_file(&new);
         return Err(tr("The new version does not start on this computer").into());
     }
@@ -121,7 +121,7 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool, may: impl Fn() ->
     }
     // Windows lets a program that is running be renamed, but not overwritten.
     let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
-    swapped.map_err(|e| format!("{} {e}", tr("Barely cannot change its own file:")))?;
+    swapped.map_err(|e| format!("{} {e}", tr("Windows Shell cannot change its own file:")))?;
     let mut c = Command::new(&old);
     c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
     c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(|_| true).map_err(|e| {
@@ -137,8 +137,8 @@ fn make_room(old: &Path, time: Duration) {
         std::thread::sleep(Duration::from_millis(200));
     }
 }
-/// What this program answers to `--version`. Copies up to 0.6.0-vi.6 try a new one as `….new.exe`, and take it only if it
-/// gives the name they know.
+/// What this program answers to `--version`. Copies up to 0.6.0-vi.7 try a new one as `….new.exe`, and take it only if it
+/// gives a name they know.
 pub fn version() -> String {
     let tried = exe().file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(".new.exe"));
     format!("{} {}", if tried { smooth_core::WAS } else { smooth_core::APP }, release::OWN)
@@ -171,11 +171,12 @@ fn wait(p: &mut Child, time: Duration) -> Option<bool> {
 /// The old program, started under its new name: wait for the running copy to end, start the new one,
 /// and take its place again if it ends badly or never gets anywhere.
 pub fn hand_over(pid: u32, version: &str, args: &[String]) {
-    if !guard::ended(pid, Duration::from_secs(20)) {
+    // Windows of the old copy may still be open, or copying files. They stay until they are done; only the taskbar has to go.
+    if !guard::left(Duration::from_secs(20)) && smooth_platform::one::windows_of(pid).is_empty() {
         smooth_platform::wins::end(pid);
     }
     let me = exe();
-    // barely.old.exe → barely.exe
+    // WindowsShell.old.exe → WindowsShell.exe
     let exe = me.with_extension("").with_extension("exe");
     if exe == me {
         return;
@@ -208,8 +209,8 @@ mod tests {
     use super::*;
     #[test]
     fn names_of_the_files() {
-        let exe = Path::new(r"C:\Some.folder\barely.exe");
-        assert_eq!(new(exe), Path::new(r"C:\Some.folder\barely.new.exe"));
+        let exe = Path::new(r"C:\Some.folder\WindowsShell.exe");
+        assert_eq!(new(exe), Path::new(r"C:\Some.folder\WindowsShell.new.exe"));
         assert_eq!(old(exe).with_extension("").with_extension("exe"), exe);
     }
     /// Two updates in a row: the second one waits for the watch of the first to end.
@@ -234,7 +235,7 @@ mod tests {
     fn a_wrong_file_changes_nothing() {
         let dir = std::env::temp_dir().join(format!("smooth-update-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("barely.exe");
+        let exe = dir.join("WindowsShell.exe");
         std::fs::write(&exe, "the old one").unwrap();
         let r = Release { version: release::Version(9, 9, 9, 0), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: String::new(), page: String::new() };
         assert!(replace(&exe, b"not a program", &r, false, || true).is_err());
