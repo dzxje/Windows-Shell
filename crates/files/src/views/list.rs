@@ -207,7 +207,7 @@ fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool, joined
         // Counted from the heading above, so that every group starts alike.
         let start = folder.groups.iter().rfind(|g| g.rows.start <= row).map_or(0, |g| g.rows.start);
         if (row - start) % 2 == 1 {
-            ui.p.fill(r, 8.0, ui.c.text.alpha(0.03));
+            ui.p.fill(r, 8.0, ui.c.text.alpha(0.045));
         }
         if focused {
             ui.p.stroke(r, 8.0, 1.0, ui.c.rim);

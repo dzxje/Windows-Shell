@@ -292,7 +292,7 @@ fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool, odd: bool) {
     let on = selected.then(|| ui.picked(bg, ui::SMALL));
     if !selected {
         if odd {
-            ui.p.fill(bg, ui::SMALL, ui.pal.text.alpha(0.03));
+            ui.p.fill(bg, ui::SMALL, ui.pal.text.alpha(0.045));
         }
         if let Some(a) = &act {
             ui.glow(bg, ui::SMALL, a);
