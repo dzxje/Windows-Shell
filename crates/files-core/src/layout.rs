@@ -2,12 +2,14 @@
 use smooth_shapes::{rect, Rect};
 use std::ops::Range;
 
-/// The height of the row with the tabs.
-pub const TITLE: f32 = 46.0;
-/// Where the panes start, under the tabs and the toolbar.
+/// The height of the row with the name of the folder and the tools. The window is taken by it.
+pub const TITLE: f32 = 58.0;
+/// Where the panes start, under the tools and the tabs.
 pub const TOP: f32 = 100.0;
 const EDGE: f32 = 10.0;
 const GAP: f32 = 8.0;
+/// How far the rows and the tabs lie inside the folder's place, and the details with them.
+const INSET: f32 = 6.0;
 
 /// What of the window shows at a size.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,21 +26,23 @@ pub struct Panes {
 }
 
 pub fn panes(w: f32, h: f32, details: bool) -> Panes {
-    let narrow = w < 800.0;
-    let side_w = if narrow { 52.0 } else { 196.0 };
+    let narrow = w < 880.0;
+    let side_w = if narrow { 52.0 } else { 208.0 };
     let tall = (h - TOP - EDGE).max(0.0);
-    let side = rect(EDGE, TOP, side_w, tall);
-    let details = (details && !narrow).then(|| rect(w - EDGE - 252.0, TOP, 252.0, tall));
+    // The sidebar is as high as the window.
+    let side = rect(EDGE, EDGE, side_w, (h - 2.0 * EDGE).max(0.0));
+    let details = (details && !narrow).then(|| rect(w - EDGE - INSET - 252.0, TOP, 252.0, tall));
     let left = side.right() + GAP;
     let right = details.map_or(w - EDGE, |d| d.x - GAP);
-    let search_w = if w < 620.0 {
+    let search_w = if w < 680.0 {
         0.0
-    } else if narrow {
-        150.0
+    } else if w < 980.0 {
+        160.0
     } else {
         206.0
     };
-    Panes { side, card: rect(left, TOP, (right - left).max(0.0), tall), details, narrow, col_date: w >= 800.0, col_kind: w >= 1040.0, search_w }
+    // The folder runs on to the edge of the window; the panels keep their distance.
+    Panes { side, card: rect(left, TOP, (right - left).max(0.0), (h - TOP).max(0.0)), details, narrow, col_date: w >= 800.0, col_kind: w >= 1040.0, search_w }
 }
 
 /// The columns of the list, as `(x, width)` from the left of the card.
@@ -65,8 +69,8 @@ pub fn columns(width: f32, date: bool, kind: bool) -> Columns {
     Columns { name: (PAD, (right - PAD).max(0.0)), date: date_at, kind: kind_at, size }
 }
 
-pub const ROW: f32 = 34.0;
-pub const DRIVE_ROW: f32 = 56.0;
+pub const ROW: f32 = 36.0;
+pub const DRIVE_ROW: f32 = 68.0;
 pub const HEADER: f32 = 30.0;
 pub const TILE_H: f32 = 140.0;
 const TILE_MIN: f32 = 114.0;
@@ -312,11 +316,11 @@ mod tests {
     #[test]
     fn panes_give_way_as_the_window_narrows() {
         let p = panes(1180.0, 720.0, true);
-        assert_eq!((p.side.x, p.side.w, p.card.x, p.details.unwrap().w), (10.0, 196.0, 214.0, 252.0));
+        assert_eq!((p.side.x, p.side.w, p.card.x, p.details.unwrap().w), (10.0, 208.0, 226.0, 252.0));
         assert_eq!(p.card.right(), p.details.unwrap().x - 8.0);
         assert!(p.col_kind && p.col_date);
         let p = panes(726.0, 700.0, true);
-        assert!(p.narrow && p.details.is_none() && !p.col_date && p.search_w == 150.0);
+        assert!(p.narrow && p.details.is_none() && !p.col_date && p.search_w == 160.0);
         assert_eq!(panes(500.0, 360.0, true).search_w, 0.0);
     }
     #[test]

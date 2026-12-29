@@ -1,7 +1,7 @@
 //! What Windows says about looks and time, and the small files the window keeps about itself.
 use files_core::tabs::View;
 use files_core::text::{Civil, Lang};
-use smooth_shapes::color::{readable, rgb, Color};
+use smooth_shapes::color::{rgb, Color};
 use std::path::PathBuf;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -24,7 +24,7 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { dark: true, solid: false, animations: true, accent: rgb(0xf472b6), contrast: false }
+        Look { dark: true, solid: false, animations: true, accent: rgb(0x0078d4), contrast: false }
     }
 }
 
@@ -46,7 +46,7 @@ pub fn read() -> Look {
         (high, saver, GetSystemMetrics(SM_REMOTESESSION) != 0)
     };
     // Kept as 0xaabbggrr.
-    let accent = reg_u32(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(Look::default().accent, |c| readable(rgb(c.swap_bytes() >> 8)));
+    let accent = reg_u32(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(Look::default().accent, |c| rgb(c.swap_bytes() >> 8));
     Look {
         dark: reg_u32(PERSONAL, w!("AppsUseLightTheme")) != Some(1),
         solid: reg_u32(PERSONAL, w!("EnableTransparency")) == Some(0) || high || saver || remote,
@@ -116,7 +116,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { lang: Lang::Vi, view: View::List, details: true, hidden: false }
+        Config { lang: Lang::Vi, view: View::List, details: false, hidden: false }
     }
 }
 
@@ -130,7 +130,8 @@ impl Config {
                 ("lang", "vi") => c.lang = Lang::Vi,
                 ("view", "grid") => c.view = View::Grid,
                 ("view", "list") => c.view = View::List,
-                ("details", v) => c.details = v != "0",
+                // Under its old name `details` it was on for everyone who had not chosen.
+                ("pane", v) => c.details = v == "1",
                 ("hidden", v) => c.hidden = v == "1",
                 _ => {}
             }
@@ -138,13 +139,7 @@ impl Config {
         c
     }
     pub fn text(&self) -> String {
-        format!(
-            "lang={}\nview={}\ndetails={}\nhidden={}\n",
-            if self.lang == Lang::En { "en" } else { "vi" },
-            if self.view == View::Grid { "grid" } else { "list" },
-            self.details as u8,
-            self.hidden as u8
-        )
+        format!("lang={}\nview={}\npane={}\nhidden={}\n", if self.lang == Lang::En { "en" } else { "vi" }, if self.view == View::Grid { "grid" } else { "list" }, self.details as u8, self.hidden as u8)
     }
     pub fn load() -> Config {
         std::fs::read_to_string(data_dir().join("config.txt")).map_or_else(|_| Config::default(), |t| Config::parse(&t))
@@ -197,7 +192,7 @@ mod tests {
 
     #[test]
     fn config_and_place_survive_a_round_trip() {
-        let c = Config { lang: Lang::En, view: View::Grid, details: false, hidden: true };
+        let c = Config { lang: Lang::En, view: View::Grid, details: true, hidden: true };
         assert_eq!(Config::parse(&c.text()), c);
         assert_eq!(Config::parse("nonsense\nview=42"), Config::default());
         let s = Spot { x: -1900, y: 20, w: 1180, h: 720, maximised: true };

@@ -1,5 +1,5 @@
 //! Colours the way Windows is set: dark or light, accent, high contrast.
-use smooth_shapes::color::{vivid, Color, Palette};
+use smooth_shapes::color::{Color, Palette};
 use windows::core::w;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Registry::*;
@@ -14,7 +14,8 @@ pub struct Look {
     pub clear: bool,
 }
 
-const BLUE: Color = Color { r: 0.42, g: 0.62, b: 1.0, a: 1.0 };
+/// What Windows comes with, 0078D4.
+const BLUE: Color = Color { r: 0.0, g: 120.0 / 255.0, b: 212.0 / 255.0, a: 1.0 };
 
 impl Default for Look {
     fn default() -> Self {
@@ -25,7 +26,7 @@ impl Default for Look {
 impl Look {
     /// The same on every computer, for pictures.
     pub fn plain(dark: bool) -> Look {
-        Look { pal: Palette::new(dark, vivid(BLUE), 0.72), contrast: false, clear: false }
+        Look { pal: Palette::window(dark, BLUE), contrast: false, clear: false }
     }
     pub fn of_windows() -> Look {
         unsafe {
@@ -36,10 +37,9 @@ impl Look {
             }
             let personal = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
             let dark = number(personal, w!("AppsUseLightTheme")) == Some(0);
-            let clear = number(personal, w!("EnableTransparency")) != Some(0);
             // Stored as 0xAABBGGRR.
             let accent = number(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(BLUE, |v| of_ref(v & 0xffffff));
-            Look { pal: Palette::new(dark, vivid(accent), 0.72), contrast: false, clear }
+            Look { pal: Palette::window(dark, accent), contrast: false, clear: false }
         }
     }
 }
@@ -63,6 +63,7 @@ fn high() -> Palette {
         dim: text,
         faint: off,
         card: back,
+        panel: back,
         track: back.mix(text, 0.25),
         well: back,
         raised: back.mix(text, 0.25),

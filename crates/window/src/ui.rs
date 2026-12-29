@@ -124,8 +124,21 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
             self.p.fill(r, radius, self.pal.raised);
             self.p.stroke(r, radius, 1.0, self.pal.line);
         } else {
-            self.p.fill(r, radius, self.pal.accent.alpha(if self.pal.dark { 0.18 } else { 0.14 }));
+            self.p.fill(r, radius, self.pal.raised);
         }
+    }
+    /// The strong fill of a chosen row. What is on it takes the colour that is returned.
+    pub fn picked(&self, r: Rect, radius: f32) -> Color {
+        self.p.fill(r, radius, self.pal.accent);
+        self.pal.on_accent
+    }
+    /// Stands in for the icon of a program that has none: the first letter of its name on a colour that stays the same for it.
+    pub fn letter(&self, r: Rect, name: &str, k: f32) {
+        let hue = name.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) % 360;
+        let back = Color::from_hsl(hue as f32, 0.45, 0.48);
+        self.p.fill(r, r.h * 0.24, back.alpha(k));
+        let first: String = name.trim().chars().take(1).flat_map(char::to_uppercase).collect();
+        self.text(&first, r.inset(-4.0, -4.0), r.h * 0.58, 600, Color::WHITE.alpha(k), Align::Center);
     }
     /// A soft shadow under something that floats.
     pub fn shadow(&self, r: Rect, radius: f32) {
@@ -182,11 +195,11 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
         if !on {
             return self.button(r, icon, label, act, None, able);
         }
-        self.chosen(r, SMALL);
+        let ink = self.picked(r, SMALL);
         if able {
             self.glow(r, SMALL, &act);
         }
-        self.face(r, icon, label, self.pal.text);
+        self.face(r, icon, label, ink);
         if able {
             self.spot(r, SMALL, act, label);
         }
@@ -207,7 +220,15 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
     pub fn switch(&mut self, r: Rect, on: bool, able: bool, act: M::Act, name: &str) {
         let a = rect(r.right() - SWITCH_W, r.cy() - 11.0, SWITCH_W, 22.0);
         let k = if able { 1.0 } else { 0.45 };
-        let (back, knob) = if on { (self.pal.accent, self.pal.on_accent) } else { (self.pal.track, self.pal.dim) };
+        let (back, knob) = if on {
+            (self.pal.accent, self.pal.on_accent)
+        } else {
+            if self.pal.dark || self.st.look().contrast {
+                (self.pal.track, self.pal.dim)
+            } else {
+                (Color::BLACK.alpha(0.2), Color::WHITE)
+            }
+        };
         self.p.fill(a, 11.0, back.alpha(back.a * k));
         if self.st.look().contrast {
             self.p.stroke(a, 11.0, 1.0, self.pal.line);

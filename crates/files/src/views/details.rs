@@ -12,11 +12,12 @@ use smooth_shapes::{rect, Rect};
 pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
     let words = w(st.lang());
     let dec = crate::look::decimal(st.lang());
-    // No box of its own: a hairline sets it apart from the folder.
-    ui.p.fill(rect(0.0, 8.0, 1.0 / ui.p.scale, (height - 16.0).max(0.0)), 0.0, ui.c.line);
+    let panel = rect(0.0, 0.0, width, height);
+    ui.p.fill(panel, 12.0, ui.c.panel);
+    ui.p.stroke(panel, 12.0, if st.look.contrast { 1.0 } else { 1.0 / ui.p.scale }, ui.c.rim);
     let folder = st.folder();
     let selected = folder.selected();
-    let preview = rect(14.0, 4.0, width - 28.0, 148.0);
+    let preview = rect(14.0, 14.0, width - 28.0, 148.0);
     ui.p.fill(preview, 12.0, ui.c.well.alpha(ui.c.well.a * 0.7));
     let art = preview.center(84.0, 84.0);
 
@@ -55,7 +56,7 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
         }
     };
 
-    let actions_top = height - 8.0 - 34.0 - 6.0 - 34.0;
+    let actions_top = height - 14.0 - 34.0 - 6.0 - 34.0;
     let wide = width - 28.0;
     let mut y = preview.bottom() + 16.0;
     let tall = ui.p.height(&name, 15.0, 500, wide).min(63.0);
@@ -94,12 +95,12 @@ pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
 fn action(ui: &mut Ui, contrast: bool, r: Rect, (glyph, label, spoken): (char, &str, &str), act: Act, on: bool) {
     let primary = act == Act::Open && on;
     let fade = if on { 1.0 } else { 0.38 };
-    let fill = if primary { ui.c.accent.alpha(if ui.c.dark { 0.26 } else { 0.18 }) } else { ui.c.track.alpha(ui.c.track.a * 0.7 * fade) };
+    let fill = if primary { ui.c.accent } else { ui.c.track.alpha(ui.c.track.a * 0.7 * fade) };
     ui.p.fill(r, 8.0, fill);
     if contrast {
         ui.p.stroke(r, 8.0, 1.0, if on { ui.c.text } else { ui.c.faint });
     }
-    let ink = ui.c.text.alpha(ui.c.text.a * fade);
+    let ink = if primary { ui.c.on_accent } else { ui.c.text.alpha(ui.c.text.a * fade) };
     let weight = if primary { 500 } else { 400 };
     let text = ui.p.measure(label, 12.0, weight).ceil();
     // Without room for both, the name matters more than the picture.

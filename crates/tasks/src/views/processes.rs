@@ -2,12 +2,13 @@
 use crate::state::{self, Act};
 use crate::ui::{self, Ui};
 use smooth_compose::Align;
+use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 use tasks_core::list::{Role, Row, Sort};
 use tasks_core::model::Kind;
 use tasks_core::text;
+use window::chrome;
 
-const HEAD_H: f32 = 44.0;
 const BAR_H: f32 = 30.0;
 const COL_HEAD_H: f32 = 28.0;
 const COL_TOTAL_H: f32 = 18.0;
@@ -36,10 +37,9 @@ fn split_cols(mut r: Rect, show_disk: bool) -> Cols {
     Cols { name: r, cpu, mem, disk }
 }
 
-pub fn draw(ui: &mut Ui, mut r: Rect) {
+pub fn draw(ui: &mut Ui, head: Rect, mut r: Rect) {
     let show_disk = r.w >= DISK_MIN_W;
-    draw_head(ui, r.cut_top(HEAD_H));
-    r.cut_top(8.0);
+    draw_head(ui, head);
     draw_actions(ui, r.cut_top(BAR_H));
     r.cut_top(10.0);
     draw_headers(ui, r.cut_top(COL_HEAD_H + COL_TOTAL_H), show_disk);
@@ -50,10 +50,10 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
 
 fn draw_head(ui: &mut Ui, mut head: Rect) {
     let title = ui.t("Tiến trình", "Processes");
-    let title_w = ui.p.measure(title, 22.0, 600).ceil() + 1.0;
-    let search_w = (head.w - title_w - 16.0).clamp(0.0, 280.0);
+    let title_w = ui.p.measure(title, 20.0, 600).ceil() + 1.0;
+    let search_w = (head.w - title_w - 16.0).clamp(0.0, 240.0);
     let title_r = head.cut_left(title_w.min(head.w));
-    ui.text(title, title_r, 22.0, 600, ui.pal.text, Align::Left);
+    chrome::heading(ui, title_r, title);
 
     if search_w < 80.0 {
         return;
@@ -218,7 +218,7 @@ fn section_count(rows: &[Row], idx: usize) -> usize {
 }
 
 fn heat_alpha(frac: f32) -> Option<f32> {
-    (frac >= 0.02).then(|| frac.clamp(0.0, 1.0) * 0.22)
+    (frac >= 0.12).then(|| frac.clamp(0.0, 1.0) * 0.22)
 }
 
 fn draw_list(ui: &mut Ui, port: Rect, show_disk: bool) {
@@ -235,13 +235,17 @@ fn draw_list(ui: &mut Ui, port: Rect, show_disk: bool) {
 
     ui.clip(port);
     let mut y = port.y - st.scroll;
+    let mut section = 0;
     for (idx, row) in st.rows.iter().enumerate() {
         let h = row_height(row);
+        if matches!(row.role, Role::Section(_)) {
+            section = idx + 1;
+        }
         if y + h > port.y && y < port.bottom() {
             let row_r = rect(port.x, y, port.w, h);
             match &row.role {
                 Role::Section(kind) => draw_section(ui, row_r, *kind, section_count(&st.rows, idx)),
-                Role::Group { .. } | Role::Process => draw_row(ui, row_r, row, show_disk),
+                Role::Group { .. } | Role::Process => draw_row(ui, row_r, row, show_disk, (idx - section.min(idx)) % 2 == 1),
             }
         }
         y += h;
@@ -278,17 +282,21 @@ fn draw_section(ui: &Ui, r: Rect, kind: Kind, count: usize) {
     }
 }
 
-fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool) {
+fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool, odd: bool) {
     let st = ui.st;
     let bg = rect(r.x, r.y, (r.w - SCROLL_PAD).max(0.0), r.h);
     let row_key = state::key(row);
     let selected = row_key.is_some() && st.chosen == row_key;
     let act = row_key.map(Act::Row);
 
-    if selected {
-        ui.chosen(bg, ui::SMALL);
-    } else if let Some(a) = &act {
-        ui.glow(bg, ui::SMALL, a);
+    let on = selected.then(|| ui.picked(bg, ui::SMALL));
+    if !selected {
+        if odd {
+            ui.p.fill(bg, ui::SMALL, ui.pal.text.alpha(0.03));
+        }
+        if let Some(a) = &act {
+            ui.glow(bg, ui::SMALL, a);
+        }
     }
     if let Some(a) = act {
         let spot_name = match &row.role {
@@ -299,24 +307,27 @@ fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool) {
     }
 
     let cols = split_cols(r, show_disk);
-    draw_name_cell(ui, cols.name, row);
+    draw_name_cell(ui, cols.name, row, on);
 
     let cpu_text = text::percent(row.cpu, st.lang);
-    draw_num_cell(ui, cols.cpu, &cpu_text, row.cpu < 0.05, row.cpu / 50.0);
+    draw_num_cell(ui, cols.cpu, &cpu_text, row.cpu < 0.05, row.cpu / 50.0, on);
 
     let mem_top = st.reading.memory_total as f32 / 8.0;
     let mem_frac = if mem_top > 0.0 { row.memory as f32 / mem_top } else { 0.0 };
     let mem_text = text::bytes(row.memory, st.lang);
-    draw_num_cell(ui, cols.mem, &mem_text, row.memory == 0, mem_frac);
+    draw_num_cell(ui, cols.mem, &mem_text, row.memory == 0, mem_frac, on);
 
     if let Some(disk_col) = cols.disk {
         let disk_text = text::rate(row.disk, st.lang);
-        draw_num_cell(ui, disk_col, &disk_text, row.disk == 0, row.disk as f32 / DISK_HEAT_TOP);
+        draw_num_cell(ui, disk_col, &disk_text, row.disk == 0, row.disk as f32 / DISK_HEAT_TOP, on);
     }
 }
 
-fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
+/// `on` is the colour of what is written on a chosen row.
+fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row, on: Option<Color>) {
     let st = ui.st;
+    let ink = on.unwrap_or(ui.pal.text);
+    let quiet = on.unwrap_or(ui.pal.dim);
     left.cut_left(6.0);
     if row.depth > 0 {
         left.cut_left(f32::from(row.depth) * 20.0);
@@ -327,7 +338,7 @@ fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
             let chev = left.cut_left(24.0);
             let toggle = Act::Toggle(key.clone());
             ui.glow(chev.inset(2.0, 4.0), 6.0, &toggle);
-            ui.p.icon(if *open { '\u{E70D}' } else { '\u{E76C}' }, chev, 10.0, ui.pal.dim);
+            ui.p.icon(if *open { '\u{E70D}' } else { '\u{E76C}' }, chev, 10.0, quiet);
             let verb = if *open { ui.t("Thu gọn", "Collapse") } else { ui.t("Mở rộng", "Expand") };
             let name = format!("{verb} {}", row.title);
             ui.spot(chev, 6.0, toggle, &name);
@@ -341,7 +352,7 @@ fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
         let icon_r = left.cut_left(18.0).center(18.0, 18.0);
         match st.icons.get(&row.path) {
             Some(Some(bmp)) => ui.p.image_fit(bmp, icon_r, 1.0),
-            Some(None) => ui.p.icon('\u{E7C3}', icon_r, 15.0, ui.pal.faint),
+            Some(None) => ui.letter(icon_r, &row.title, 1.0),
             None => {
                 if !row.path.is_empty() && !ui.wanted.contains(&row.path) {
                     ui.wanted.push(row.path.clone());
@@ -365,24 +376,26 @@ fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
     if suffix_w > 0.0 && left.w > suffix_w + 40.0 {
         let max_title = left.w - suffix_w;
         let tw = (ui.p.measure(&row.title, 13.0, 400).ceil() + 1.0).min(max_title);
-        ui.text(&row.title, left.cut_left(tw), 13.0, 400, ui.pal.text, Align::Left);
+        ui.text(&row.title, left.cut_left(tw), 13.0, 400, ink, Align::Left);
         if let Some(c) = count.as_deref() {
             left.cut_left(6.0);
-            ui.text(c, left.cut_left(count_w - 6.0), 12.0, 400, ui.pal.dim, Align::Left);
+            ui.text(c, left.cut_left(count_w - 6.0), 12.0, 400, quiet, Align::Left);
         }
         if row.efficient {
             left.cut_left(4.0);
-            ui.p.icon('\u{E8BE}', left.cut_left(16.0), 13.0, ui.pal.good);
+            ui.p.icon('\u{E8BE}', left.cut_left(16.0), 13.0, on.unwrap_or(ui.pal.good));
         }
     } else {
-        ui.text(&row.title, left, 13.0, 400, ui.pal.text, Align::Left);
+        ui.text(&row.title, left, 13.0, 400, ink, Align::Left);
     }
 }
 
-fn draw_num_cell(ui: &Ui, r: Rect, value: &str, zero: bool, frac: f32) {
-    if let Some(alpha) = heat_alpha(frac) {
+fn draw_num_cell(ui: &Ui, r: Rect, value: &str, zero: bool, frac: f32, on: Option<Color>) {
+    if let Some(alpha) = heat_alpha(frac).filter(|_| on.is_none()) {
         ui.p.fill(r.inset(2.0, 2.0), 6.0, ui.pal.accent.alpha(alpha));
     }
-    let ink = if zero { ui.pal.faint } else { ui.pal.text };
+    // A column full of zeros hides the numbers that matter.
+    let value = if zero { "\u{2013}" } else { value };
+    let ink = on.unwrap_or(if zero { ui.pal.faint } else { ui.pal.text });
     ui.text(value, r.inset(8.0, 0.0), 13.0, 400, ink, Align::Right);
 }
