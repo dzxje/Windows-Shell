@@ -132,7 +132,7 @@ fn register(dir: &Path, list: &Installed) -> Result<(), String> {
     let text = [
         ("DisplayName", "Windows Shell".to_string()),
         ("DisplayVersion", env!("CARGO_PKG_VERSION").to_string()),
-        ("Publisher", env!("CARGO_PKG_AUTHORS").to_string()),
+        ("Publisher", "dzxje".to_string()),
         ("DisplayIcon", icon.to_string_lossy().into_owned()),
         ("InstallLocation", dir.to_string_lossy().into_owned()),
         ("UninstallString", format!("\"{setup}\" --uninstall")),

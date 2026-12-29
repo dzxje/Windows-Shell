@@ -1,9 +1,8 @@
 //! Gives the program its icon, its manifest and what Explorer says about it.
 fn main() {
     println!("cargo:rerun-if-changed=res");
-    println!("cargo:rerun-if-changed=../shell/res/barely.ico");
     let mut r = winresource::WindowsResource::new();
-    r.set_icon("../shell/res/barely.ico")
+    r.set_icon("res/files.ico")
         .set_manifest_file("res/files.manifest")
         .set("ProductName", "Windows Shell")
         .set("FileDescription", "Tệp")

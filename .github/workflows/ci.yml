@@ -125,7 +125,7 @@ jobs:
           if (Test-Path $dir) { throw "$dir is left: $(Get-ChildItem $dir)" }
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell') { throw 'The entry is left' }
           if (Test-Path "$env:LOCALAPPDATA\WindowsShell") { throw 'The record is left' }
-          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Barely.lnk', 'Files.lnk', 'Tệp.lnk'
+          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Barely.lnk', 'Windows Shell Files.lnk', 'Tệp.lnk'
           if ($links) { throw "Shortcuts are left: $links" }
           reg delete "HKCU\$classes\Directory\shell" /ve /f | Out-Null
       # The pictures come from the program's own off-screen renderer. Optional: a machine without the graphics parts must not fail the release.

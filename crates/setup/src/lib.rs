@@ -15,10 +15,12 @@ impl Program {
 }
 pub const PROGRAMS: [Program; 4] = [
     Program { exe: "barely.exe", link: ["Barely", "Barely"] },
-    Program { exe: "files.exe", link: ["Tệp", "Files"] },
-    Program { exe: "tasks.exe", link: ["Tác vụ", "Task Manager"] },
+    Program { exe: "files.exe", link: ["Tệp", "Windows Shell Files"] },
+    Program { exe: "tasks.exe", link: ["Tác vụ", "Windows Shell Tasks"] },
     Program { exe: "settings.exe", link: ["Cài đặt Windows Shell", "Windows Shell Settings"] },
 ];
+/// What the first installer called its shortcuts, so that an update takes them away.
+const EARLIER_LINKS: [&str; 2] = ["Files.lnk", "Task Manager.lnk"];
 pub const SETUP: &str = "setup.exe";
 pub const LIST: &str = "installed.txt";
 
@@ -45,7 +47,7 @@ impl Installed {
                 Some(("file", n)) if n == SETUP || PROGRAMS.iter().any(|p| p.exe == n) => {
                     out.files.insert(n.to_string());
                 }
-                Some(("link", n)) if PROGRAMS.iter().any(|p| p.link(true) == n || p.link(false) == n) => {
+                Some(("link", n)) if EARLIER_LINKS.contains(&n) || PROGRAMS.iter().any(|p| p.link(true) == n || p.link(false) == n) => {
                     out.links.insert(n.to_string());
                 }
                 _ => {}
@@ -125,9 +127,9 @@ mod tests {
     use super::*;
     #[test]
     fn a_changed_list_names_nothing_of_others() {
-        let text = "file files.exe\nfile setup.exe\nfile ..\\x.exe\nfile C:\\Windows\\notepad.exe\nfile notes.txt\nlink Tệp.lnk\nlink ..\\..\\a.lnk\nlink Word.lnk\nnonsense\n";
+        let text = "file files.exe\nfile setup.exe\nfile ..\\x.exe\nfile C:\\Windows\\notepad.exe\nfile notes.txt\nlink Tệp.lnk\nlink ..\\..\\a.lnk\nlink Word.lnk\nlink Files.lnk\nnonsense\n";
         let got = Installed::parse(text);
-        assert_eq!(got.text(), "file files.exe\nfile setup.exe\nlink Tệp.lnk\n");
+        assert_eq!(got.text(), "file files.exe\nfile setup.exe\nlink Files.lnk\nlink Tệp.lnk\n");
         assert_eq!(Installed::parse(&got.text()), got);
     }
     #[test]
@@ -149,7 +151,7 @@ mod tests {
     fn the_names_in_both_languages() {
         let links = |vi| PROGRAMS.iter().map(|p| p.link(vi)).collect::<Vec<_>>();
         assert_eq!(links(true), ["Barely.lnk", "Tệp.lnk", "Tác vụ.lnk", "Cài đặt Windows Shell.lnk"]);
-        assert_eq!(links(false), ["Barely.lnk", "Files.lnk", "Task Manager.lnk", "Windows Shell Settings.lnk"]);
+        assert_eq!(links(false), ["Barely.lnk", "Windows Shell Files.lnk", "Windows Shell Tasks.lnk", "Windows Shell Settings.lnk"]);
         assert_eq!(aside("files.exe"), ["files.old.exe", "files.new.exe"]);
     }
     #[test]

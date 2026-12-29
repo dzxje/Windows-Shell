@@ -125,7 +125,10 @@ pub fn create(class: &Class, title: &str) -> Result<HWND> {
     LEAST.set(class.least);
     unsafe {
         let module = GetModuleHandleW(None)?.into();
-        let class_of = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: module, hCursor: LoadCursorW(None, IDC_ARROW)?, lpszClassName: class.name, ..Default::default() };
+        // The one the build put into the program, if it did.
+        let icon = LoadIconW(Some(module), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default();
+        let class_of =
+            WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: module, hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon, lpszClassName: class.name, ..Default::default() };
         if RegisterClassW(&class_of) == 0 {
             return Err(Error::from_thread());
         }
