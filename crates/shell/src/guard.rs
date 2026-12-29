@@ -11,6 +11,18 @@ use windows::Win32::System::Threading::*;
 /// What a program that has panicked ends with.
 pub const PANIC: u32 = 101;
 
+/// Wait for the taskbar of this data folder to be gone, whatever else its process still does.
+pub fn left(time: Duration) -> bool {
+    let since = std::time::Instant::now();
+    while running() {
+        if since.elapsed() > time {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
 fn spawn(how: &str, pid: u32) {
     if let Ok(exe) = std::env::current_exe() {
         // Its own process group, so closing a console does not take it along.
@@ -79,16 +91,21 @@ fn name() -> HSTRING {
 fn running() -> bool {
     unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name()).map(|m| CloseHandle(m)).is_ok() }
 }
-/// `true` when this is the only instance using this data folder.
-pub fn alone() -> bool {
+/// Says that this process has the taskbar of its data folder, until it is dropped.
+pub struct Alone(HANDLE);
+impl Drop for Alone {
+    fn drop(&mut self) {
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+/// `None` when another instance uses this data folder.
+pub fn alone() -> Option<Alone> {
     unsafe {
-        let Ok(m) = CreateMutexW(None, false, &name()) else { return false };
-        // Kept open until the process ends, but not if it belongs to somebody else: it would outlive them.
-        let ours = GetLastError() != ERROR_ALREADY_EXISTS;
-        if !ours {
-            let _ = CloseHandle(m);
-        }
-        ours
+        let Ok(m) = CreateMutexW(None, false, &name()) else { return None };
+        let there = GetLastError() == ERROR_ALREADY_EXISTS;
+        // Not kept if it belongs to somebody else: it would outlive them.
+        let m = Alone(m);
+        (!there).then_some(m)
     }
 }
 /// Wait for a process to end, but not for longer than that.

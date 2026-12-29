@@ -5,6 +5,7 @@ use crate::ui::{Spot, Ui};
 use crate::views::{frame, processes, table};
 use crate::worker::{self, News, Order, Want};
 use smooth_compose::Bitmap;
+use smooth_platform::one;
 use smooth_shapes::Rect;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -14,13 +15,13 @@ use tasks_core::text::Lang;
 use window::canvas::{self, Canvas, Typed};
 use window::look::Look;
 use window::win::{self, Ev, Program};
-use windows::core::{h, w, Result, HSTRING};
+use windows::core::{h, Result, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: win::Class = win::Class { name: w!("WindowsShellTasks"), least: (720.0, 460.0), first: (980.0, 680.0) };
+const CLASS: win::Class = win::Class { kind: one::Kind::Tasks, least: (720.0, 460.0), first: (980.0, 680.0) };
 
 struct App {
     h: HWND,
@@ -377,7 +378,7 @@ impl App {
             Act::Elevate => {
                 let Ok(me) = std::env::current_exe() else { return };
                 // Above 32 means it started; otherwise the question of Windows was answered with no.
-                let r = unsafe { ShellExecuteW(None, h!("runas"), &HSTRING::from(me.as_os_str()), None, None, SW_SHOWNORMAL) };
+                let r = unsafe { ShellExecuteW(None, h!("runas"), &HSTRING::from(me.as_os_str()), &HSTRING::from(format!("{} {}", one::Kind::Tasks.flag(), one::APART)), None, SW_SHOWNORMAL) };
                 if r.0 as usize > 32 {
                     self.post(WM_CLOSE);
                 }
@@ -716,8 +717,4 @@ impl Program for App {
             window::uia::publish(self.h, self.st.t("Tác vụ", "Tasks"), win::scale(self.h), &self.spots, self.st.focus.as_ref());
         }
     }
-}
-
-pub fn failed(e: &windows::core::Error) {
-    unsafe { MessageBoxW(None, &HSTRING::from(e.to_string()), w!("Tác vụ"), MB_ICONERROR) };
 }

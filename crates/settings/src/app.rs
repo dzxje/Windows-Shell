@@ -10,6 +10,7 @@ use settings::facts::Sound;
 use settings::page::{Act, Block};
 use settings::search::search;
 use smooth_platform::audio;
+use smooth_platform::one::Kind;
 use smooth_shapes::Rect;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
@@ -18,12 +19,12 @@ use window::canvas::{self, Canvas, Typed};
 use window::look::Look;
 use window::ui::Spot;
 use window::win::{self, Ev, Program};
-use windows::core::{w, Result, HSTRING};
+use windows::core::Result;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: win::Class = win::Class { name: w!("WindowsShellSettings"), least: (720.0, 460.0), first: (980.0, 680.0) };
+const CLASS: win::Class = win::Class { kind: Kind::Settings, least: (720.0, 460.0), first: (980.0, 680.0) };
 /// The repository this copy comes from.
 const SOURCE: &str = "https://github.com/dzxje/Windows-Shell";
 /// How far one notch of the wheel goes.
@@ -95,10 +96,6 @@ pub fn run(page: Page, lang: Option<Lang>) -> Result<()> {
     // The program goes before the thread's queue does.
     win::run(h, Box::new(app));
     Ok(())
-}
-
-pub fn failed(e: &windows::core::Error) {
-    unsafe { MessageBoxW(None, &HSTRING::from(e.to_string()), w!("Cài đặt"), MB_ICONERROR) };
 }
 
 impl Program for App {

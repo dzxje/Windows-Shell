@@ -20,7 +20,6 @@ version = "0.6.0-vi.7"
 dependencies = [
  "smooth-platform",
  "windows",
- "winresource",
 ]
 
 [[package]]
@@ -74,7 +73,6 @@ dependencies = [
  "windows",
  "windows-core",
  "windows-numerics",
- "winresource",
  "zip",
 ]
 
@@ -272,7 +270,6 @@ dependencies = [
  "takeover",
  "window",
  "windows",
- "winresource",
 ]
 
 [[package]]
@@ -315,6 +312,8 @@ version = "0.6.0-vi.7"
 name = "smooth-platform"
 version = "0.6.0-vi.7"
 dependencies = [
+ "serde",
+ "serde_json",
  "smooth-core",
  "windows",
  "windows-collections",
@@ -332,6 +331,7 @@ dependencies = [
 name = "smooth-shell"
 version = "0.6.0-vi.7"
 dependencies = [
+ "buttons",
  "serde_json",
  "smooth-compose",
  "smooth-core",
@@ -341,7 +341,6 @@ dependencies = [
  "windows",
  "windows-core",
  "windows-numerics",
- "winresource",
 ]
 
 [[package]]
@@ -385,7 +384,6 @@ dependencies = [
  "tasks-core",
  "window",
  "windows",
- "winresource",
 ]
 
 [[package]]
@@ -531,6 +529,7 @@ name = "window"
 version = "0.6.0-vi.7"
 dependencies = [
  "smooth-compose",
+ "smooth-platform",
  "smooth-shapes",
  "windows",
  "windows-core",
@@ -632,6 +631,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-shell"
+version = "0.6.0-vi.7"
+dependencies = [
+ "buttons",
+ "files",
+ "settings",
+ "smooth-core",
+ "smooth-platform",
+ "smooth-shell",
+ "tasks",
+ "windows",
+ "winresource",
 ]
 
 [[package]]

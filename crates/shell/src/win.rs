@@ -2,6 +2,7 @@
 //! reads it later, so nothing is ever called back in the middle of something else.
 use smooth_core::claude::Told;
 use smooth_core::shortcuts::{Chord, Deed};
+use smooth_platform::one::HOST;
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -80,7 +81,12 @@ pub enum Ev {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Call {
     Show = 1,
+    /// The whole program.
     Quit = 2,
+    /// Only the taskbar; the windows stay.
+    Leave = 3,
+    /// Start the round buttons here.
+    Buttons = 4,
 }
 
 thread_local! {
@@ -166,6 +172,10 @@ fn call_message() -> u32 {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    smooth_platform::one::caught(|| unsafe { answer(h, m, w, l) }).unwrap_or_default()
+}
+
+unsafe fn answer(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let me = id(h);
         let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
@@ -310,6 +320,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_HOTKEY => push(Ev::Hotkey(w.0)),
             WM_COPYDATA => {
+                if (l.0 as *const COPYDATASTRUCT).as_ref().is_some_and(|d| smooth_platform::one::asked(d)) {
+                    return LRESULT(1);
+                }
                 let told = (l.0 as *const COPYDATASTRUCT).as_ref().filter(|d| d.dwData == TOLD && !d.lpData.is_null() && d.cbData <= 4096);
                 let told = told.and_then(|d| serde_json::from_slice(std::slice::from_raw_parts(d.lpData as *const u8, d.cbData as usize)).ok());
                 let Some(t) = told else { return LRESULT(0) };
@@ -323,7 +336,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             _ if m == shell && shell != 0 && w.0 == HSHELL_GETMINRECT as usize => return LRESULT(aim(l) as isize),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
-            _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
+            _ if m == call && call != 0 => push(Ev::Call([Call::Quit, Call::Leave, Call::Buttons].into_iter().find(|c| *c as usize == w.0).unwrap_or(Call::Show))),
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
@@ -331,7 +344,6 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 pub const CLASS: PCWSTR = w!("SmoothShell");
-const HOST: PCWSTR = w!("SmoothShellHost");
 
 pub fn register() -> Result<()> {
     unsafe {
@@ -339,7 +351,8 @@ pub fn register() -> Result<()> {
         IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message()]);
         for name in [CLASS, HOST] {
             let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
-            if RegisterClassW(&wc) == 0 {
+            // The taskbar before in this process may have done it.
+            if RegisterClassW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
         }

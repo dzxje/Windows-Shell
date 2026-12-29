@@ -171,7 +171,8 @@ fn wait(p: &mut Child, time: Duration) -> Option<bool> {
 /// The old program, started under its new name: wait for the running copy to end, start the new one,
 /// and take its place again if it ends badly or never gets anywhere.
 pub fn hand_over(pid: u32, version: &str, args: &[String]) {
-    if !guard::ended(pid, Duration::from_secs(20)) {
+    // Windows of the old copy may still be open, or copying files. They stay until they are done; only the taskbar has to go.
+    if !guard::left(Duration::from_secs(20)) && smooth_platform::one::windows_of(pid).is_empty() {
         smooth_platform::wins::end(pid);
     }
     let me = exe();

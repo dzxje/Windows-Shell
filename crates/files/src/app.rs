@@ -21,6 +21,7 @@ use files_core::entry::Entry;
 use files_core::layout::{Flow, Line};
 use files_core::path::Place;
 use files_core::undo::{Stack, Ticket};
+use smooth_compose::thread::Thread;
 use smooth_compose::Bitmap;
 use smooth_shapes::color::Palette;
 use smooth_shapes::{rect, Rect};
@@ -31,7 +32,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use windows::core::*;
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
-use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// The smallest the inside of the window gets.
@@ -401,17 +401,11 @@ pub fn home() -> Place {
     std::env::var("USERPROFILE").ok().map_or(Place::Drives, Place::Dir)
 }
 
-fn dispatcher() -> Result<windows::System::DispatcherQueueController> {
-    let options = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_NONE };
-    unsafe { CreateDispatcherQueueController(options) }
-}
-
 /// Opens the window and runs until it is closed.
 /// `select` names something in `start` to be selected once it shows.
 pub fn run(start: Place, select: Option<String>) -> Result<()> {
-    // Also gives the thread its apartment; drag and drop and the clipboard need it.
-    unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
-    let _queue = dispatcher()?;
+    // Has to live as long as the thread.
+    let _thread = Thread::new()?;
     let config = Config::load();
     let look = look::read();
     let window = win::create(w(config.lang).app)?;
@@ -462,7 +456,10 @@ pub fn run(start: Place, select: Option<String>) -> Result<()> {
     }
     // Let go of everything while the apartment and the queue are still there.
     win::set_pump(|| {});
-    // The process is ending: nothing waits for the watcher's thread, which may be waiting for a slow disk.
-    std::mem::forget(app.borrow_mut().watcher.take());
+    // Still there only if the program broke down.
+    win::destroy(window);
+    if let Some(w) = app.borrow_mut().watcher.take() {
+        nav::let_go(w);
+    }
     Ok(())
 }

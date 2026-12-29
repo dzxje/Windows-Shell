@@ -180,12 +180,6 @@ impl Spot {
     }
 }
 
-pub fn crash_hook() {
-    std::panic::set_hook(Box::new(|info| {
-        save("crash.txt", &format!("{}\n{info}\n{}\n", env!("CARGO_PKG_VERSION"), std::backtrace::Backtrace::force_capture()));
-    }));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
