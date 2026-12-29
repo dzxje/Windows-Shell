@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::Storage::FileSystem::GetLongPathNameW;
 use windows::Win32::System::Com::{IDataObject, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL};
 use windows::Win32::System::Ole::*;
 use windows::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT, MODIFIERKEYS_FLAGS};
@@ -26,11 +27,17 @@ thread_local! {
     static OVER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
+/// A path in lower case and without names like `PROGRA~1`, which the folder for temporary files often has.
+fn long(path: &str) -> String {
+    let mut b = [0u16; 1024];
+    let n = unsafe { GetLongPathNameW(&HSTRING::from(path), Some(&mut b)) } as usize;
+    // It says 0 for what is not there, and more than there is room for what does not fit.
+    if n == 0 || n > b.len() { path.into() } else { text(&b) }.to_lowercase()
+}
 /// Whether dragged files are on loan: programs such as unpackers write them for the drag alone, and delete them right after.
 pub fn on_loan(paths: &[String]) -> bool {
-    let temp = std::env::temp_dir().to_string_lossy().to_lowercase();
-    let temp = temp.trim_end_matches('\\');
-    let within = |p: &String| p.to_lowercase().strip_prefix(temp).is_some_and(|r| r.starts_with('\\'));
+    let temp = long(&std::env::temp_dir().to_string_lossy());
+    let within = |p: &String| long(p).strip_prefix(temp.trim_end_matches('\\')).is_some_and(|r| r.len() > 1 && r.starts_with('\\'));
     // Mail attachments are lent from the store of the internet.
     paths.iter().any(|p| within(p) || p.to_lowercase().contains(r"\inetcache\"))
 }
@@ -239,10 +246,17 @@ mod tests {
     }
     #[test]
     fn files_of_a_moment() {
+        // Files that are there, as in a real drag: the folder may have a short name here and a long one there.
         let temp = std::env::temp_dir();
-        let of = |p: &std::path::Path| on_loan(&[p.to_string_lossy().to_uppercase()]);
-        assert!(of(&temp.join(r"7zO12\a.txt")));
-        assert!(!of(&temp) && !of(&temp.with_file_name("Temporary").join("a.txt")));
+        let dir = temp.join(format!("files-loan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        let of = |p: &str| on_loan(&[p.to_string()]);
+        let name = file.to_string_lossy();
+        assert!(of(&name) && of(&name.to_uppercase()) && of(&long(&name)));
+        assert!(!of(&temp.to_string_lossy()) && !of(r"C:\Windows\explorer.exe"));
+        std::fs::remove_dir_all(&dir).unwrap();
         assert!(on_loan(&[r"C:\Users\an\AppData\Local\Microsoft\Windows\INetCache\Content.Outlook\X\a.pdf".into()]));
     }
     #[test]
