@@ -219,6 +219,22 @@ fn a_program_that_moved_keeps_the_first_record() {
 }
 
 #[test]
+fn from_a_program_of_its_own_to_the_one_with_everything() {
+    const ALL: &str = r"C:\Users\Nguyễn\AppData\Local\Programs\WindowsShell\WindowsShell.exe";
+    let (start, mut r, j) = (used(), used(), Journals::new());
+    enable(&mut r, &j, EXE).unwrap();
+    enable(&mut r, &j, ALL).unwrap();
+    assert_eq!(status(&r, &j, ALL), Status::On);
+    assert_eq!(r.get(DIR_COMMAND, "").unwrap(), Some(Value::text(&format!("\"{ALL}\" --files \"%1\""))));
+    assert_eq!(super::win_e(&r).as_deref(), Some(ALL));
+    // And back to the old one, should the new one not start.
+    enable(&mut r, &j, EXE).unwrap();
+    assert_eq!(super::win_e(&r).as_deref(), Some(EXE));
+    assert!(disable(&mut r, &j).unwrap().left.is_empty());
+    assert_eq!(r.holds(), start.holds());
+}
+
+#[test]
 fn without_the_journal_the_marker_leads() {
     for spoil in [false, true] {
         let (mut r, j) = (Fake::default(), Journals::new());
@@ -247,9 +263,23 @@ fn switching_on_over_leftovers_does_not_record_them() {
 }
 
 #[test]
+fn a_part_that_somebody_took_still_leads_to_us() {
+    let (mut r, j) = (used(), Journals::new());
+    enable(&mut r, &j, EXE).unwrap();
+    r.put(DIR_COMMAND, "", Value::text("\"D:\\new.exe\" \"%1\""));
+    assert!(leads_to(Part::Folders, &r, EXE).unwrap());
+    r.put(r"Drive\shell\open\command", "", Value::text("\"D:\\new.exe\" \"%1\""));
+    assert!(!leads_to(Part::Folders, &r, EXE).unwrap());
+    assert!(leads_to(Part::WinE, &r, EXE).unwrap() && !leads_to(Part::WinE, &r, r"C:\else\files.exe").unwrap());
+}
+
+#[test]
 fn only_our_own_commands_look_like_ours() {
     assert!(our_shape(r#""C:\a b\files.exe" "%1""#));
     assert!(our_shape(r#""C:\a\Files.EXE" --this-pc"#));
+    assert!(our_shape(r#""C:\a b\WindowsShell.exe" --files "%1""#));
+    assert!(our_shape(r#""C:\a\WindowsShell.exe" --files --this-pc"#));
+    assert!(!our_shape(r#""C:\a\WindowsShell.exe" "%1""#));
     assert!(!our_shape(r#""C:\Files\Files.App.Launcher.exe" "%1""#));
     assert!(!our_shape("explorer.exe"));
 }

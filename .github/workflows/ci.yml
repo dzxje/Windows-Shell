@@ -48,23 +48,17 @@ jobs:
           git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p buttons -p setup
-      - name: It gives its name, and the earlier one to copies that try it as an update
+      - run: cargo build --release --locked --workspace
+      - name: It gives its version
         shell: bash
         run: |
           v="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
-          test "$(target/release/barely.exe --version | tr -d '\r')" = "Barely $v"
-          cp target/release/barely.exe smooth.new.exe
-          test "$(./smooth.new.exe --version | tr -d '\r')" = "Smooth $v"
+          target/release/WindowsShell.exe --version | grep -F "$v"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-shell-x64
           path: |
-            target/release/barely.exe
-            target/release/files.exe
-            target/release/tasks.exe
-            target/release/settings.exe
-            target/release/buttons.exe
+            target/release/WindowsShell.exe
             target/release/setup.exe
       # Changes the registry of this throwaway machine, for real. Never run this on a computer you care about.
       - name: Install, take over folders, undo, uninstall
@@ -72,7 +66,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $pkg = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pkg"
-          Copy-Item target/release/barely.exe, target/release/files.exe, target/release/tasks.exe, target/release/settings.exe, target/release/buttons.exe, target/release/setup.exe $pkg
+          Copy-Item target/release/WindowsShell.exe, target/release/setup.exe $pkg
           $dir = "$env:LOCALAPPDATA\Programs\WindowsShell"
           $classes = 'Software\Classes'
           $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
@@ -105,36 +99,85 @@ jobs:
 
           Run "$pkg\setup.exe" '--install', '--quiet'
           Run "$pkg\setup.exe" '--install', '--quiet'
-          foreach ($f in 'barely.exe', 'files.exe', 'tasks.exe', 'settings.exe', 'buttons.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
+          foreach ($f in 'WindowsShell.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
           Same $before (Snapshot)
 
-          # The round buttons run, survive an update as a new copy, and end when asked.
-          function Buttons { @(Get-Process buttons -ErrorAction SilentlyContinue) }
-          Start-Process "$dir\buttons.exe"
+          # The round buttons run by themselves, survive an update as a new copy, and end when asked.
+          $app = "$dir\WindowsShell.exe"
+          function Ours { @(Get-Process WindowsShell, barely, buttons -ErrorAction SilentlyContinue) }
+          Start-Process $app '--buttons'
           Start-Sleep 2
-          $old = (Buttons).Id
+          $old = (Ours).Id
           if (-not $old) { throw 'The buttons do not run' }
           Run "$pkg\setup.exe" '--install', '--quiet'
           Start-Sleep 2
-          if ((Buttons).Count -ne 1 -or (Buttons).Id -eq $old) { throw 'The buttons were not started again' }
-          Run "$dir\buttons.exe" '--quit'
-          if (Buttons) { throw 'The buttons do not end' }
+          if ((Ours).Count -ne 1 -or (Ours).Id -eq $old) { throw 'The buttons were not started again' }
+          Run $app '--quit'
+          Start-Sleep 1
+          if (Ours) { throw 'The buttons do not end' }
 
-          Run "$dir\files.exe" '--is-default' 1
-          Run "$dir\files.exe" '--make-default'
-          Run "$dir\files.exe" '--is-default'
-          foreach ($c in 'Directory', 'Drive') { if ((VerbCommand $c 'open') -ne "`"$dir\files.exe`" `"%1`"") { throw "$c : $(VerbCommand $c 'open')" } }
-          if ((VerbCommand $winE 'opennewwindow') -ne "`"$dir\files.exe`" --this-pc") { throw 'Win+E' }
-          Run "$dir\files.exe" '--undo-default'
-          Run "$dir\files.exe" '--is-default' 1
+          Run $app '--files', '--is-default' 1
+          Run $app '--files', '--make-default'
+          Run $app '--files', '--is-default'
+          foreach ($c in 'Directory', 'Drive') { if ((VerbCommand $c 'open') -ne "`"$app`" --files `"%1`"") { throw "$c : $(VerbCommand $c 'open')" } }
+          if ((VerbCommand $winE 'opennewwindow') -ne "`"$app`" --files --this-pc") { throw 'Win+E' }
+          Run $app '--files', '--undo-default'
+          Run $app '--files', '--is-default' 1
           Same $before (Snapshot)
 
-          # The way back when files.exe is gone.
-          Run "$dir\files.exe" '--make-default'
-          Rename-Item "$dir\files.exe" 'gone.exe'
+          # The way back when the program is gone.
+          Run $app '--files', '--make-default'
+          Rename-Item $app 'gone.exe'
           Run "$dir\setup.exe" '--restore', '--quiet'
           Same $before (Snapshot)
-          Rename-Item "$dir\gone.exe" 'files.exe'
+          Rename-Item "$dir\gone.exe" 'WindowsShell.exe'
+          Run "$pkg\setup.exe" '--uninstall', '--quiet'
+
+          # From the programs of their own that came before, with a separate Barely, to the one with everything.
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $barely = "$env:LOCALAPPDATA\Programs\Barely"
+          New-Item -ItemType Directory -Force -Path $dir, $barely | Out-Null
+          foreach ($f in 'files.exe', 'tasks.exe', 'settings.exe', 'buttons.exe') { Copy-Item "$pkg\WindowsShell.exe" "$dir\$f" }
+          Copy-Item "$pkg\WindowsShell.exe" "$barely\barely.exe"
+          Set-Content "$dir\installed.txt" "file files.exe`nfile tasks.exe`nfile settings.exe`nfile buttons.exe`nfile setup.exe`n" -NoNewline
+          if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+          Set-ItemProperty $run 'Barely' "`"$barely\barely.exe`""
+          Set-ItemProperty $run 'Windows Shell Buttons' "`"$dir\buttons.exe`""
+          $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Barely'
+          New-Item $entry -Force | Out-Null
+          Set-ItemProperty $entry 'InstallLocation' $barely
+          Run "$dir\files.exe" '--files', '--make-default'
+          if ((VerbCommand $winE 'opennewwindow') -ne "`"$dir\files.exe`" --this-pc") { throw 'Win+E of the earlier program' }
+          Remove-Item "$env:LOCALAPPDATA\WindowsShell\buttons.txt" -ErrorAction SilentlyContinue
+          # The round buttons run in their earlier form.
+          Start-Process "$dir\buttons.exe" '--buttons'
+          Start-Sleep 2
+          if ((Ours).Count -ne 1) { throw 'The earlier buttons do not run' }
+          # One that does not start leaves everything as it was.
+          $bad = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\bad"
+          Copy-Item "$pkg\setup.exe" $bad
+          Copy-Item "$env:SystemRoot\System32\whoami.exe" "$bad\WindowsShell.exe"
+          Run "$bad\setup.exe" '--install', '--quiet' 1
+          Start-Sleep 2
+          if ((Ours).Path -ne "$dir\buttons.exe") { throw "The earlier buttons are not back: $((Ours).Path)" }
+          if ((Test-Path $app) -or -not (Test-Path "$barely\barely.exe") -or -not (Get-ItemProperty $run).Barely) { throw 'Not as it was after a version that does not start' }
+
+          Run "$pkg\setup.exe" '--install', '--quiet'
+          if ((Ours).Path -ne $app) { throw "The buttons did not move over: $((Ours).Path)" }
+          $left = Get-ChildItem $dir | Where-Object Name -notin 'WindowsShell.exe', 'setup.exe', 'installed.txt'
+          if ($left -or (Test-Path $barely) -or (Test-Path $entry)) { throw "The earlier programs are left: $left" }
+          $now = Get-ItemProperty $run
+          if ($now.'Windows Shell' -ne "`"$app`"" -or $now.Barely -or $now.'Windows Shell Buttons') { throw "Starting with Windows: $now" }
+          if ((Get-Content "$env:LOCALAPPDATA\WindowsShell\buttons.txt") -ne '1') { throw 'The round buttons were on' }
+          if ((VerbCommand 'Directory' 'open') -ne "`"$app`" --files `"%1`"") { throw 'Folders do not follow' }
+          # The same with an update: the good one stays.
+          $hash = (Get-FileHash $app).Hash
+          Run "$bad\setup.exe" '--install', '--quiet' 1
+          Start-Sleep 2
+          if ((Get-FileHash $app).Hash -ne $hash -or (Ours).Path -ne $app) { throw 'The good version is not back' }
+          Run "$pkg\setup.exe" '--uninstall', '--quiet', '--forget-settings'
+          if ((Get-ItemProperty $run).'Windows Shell') { throw 'It still starts with Windows' }
+          Same $before (Snapshot)
 
           Run "$pkg\setup.exe" '--install', '--quiet', '--default-files'
           Run "$pkg\setup.exe" '--uninstall', '--quiet'
@@ -142,7 +185,7 @@ jobs:
           if (Test-Path $dir) { throw "$dir is left: $(Get-ChildItem $dir)" }
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell') { throw 'The entry is left' }
           if (Test-Path "$env:LOCALAPPDATA\WindowsShell") { throw 'The record is left' }
-          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Barely.lnk', 'Windows Shell Files.lnk', 'Tệp.lnk'
+          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Barely.lnk', 'Windows Shell.lnk', 'Windows Shell Files.lnk', 'Tệp.lnk'
           if ($links) { throw "Shortcuts are left: $links" }
           reg delete "HKCU\$classes\Directory\shell" /ve /f | Out-Null
       # The pictures come from the program's own off-screen renderer. Optional: a machine without the graphics parts must not fail the release.

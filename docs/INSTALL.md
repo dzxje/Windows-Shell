@@ -14,16 +14,24 @@ Extract the whole zip and run `setup.exe`. It installs for your account only and
 
 ## What is put on the PC
 
-- `%LOCALAPPDATA%\Programs\WindowsShell`: the programs, `setup.exe`, and `installed.txt`, the list of what may be deleted again.
-- Shortcuts in your Start menu: Barely, Tệp, Tác vụ, Cài đặt Windows Shell (in English Windows: Barely, Windows Shell Files, Windows Shell Tasks, Windows Shell Settings).
+- `%LOCALAPPDATA%\Programs\WindowsShell`: the program `WindowsShell.exe`, `setup.exe`, and `installed.txt`, the list of what may be deleted again.
+- Shortcuts in your Start menu: Windows Shell, Tệp, Tác vụ, Cài đặt Windows Shell (in English: Windows Shell, Windows Shell Files, Windows Shell Tasks, Windows Shell Settings).
 - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell`: the entry under *Installed apps*.
 
-Nothing is made to start with Windows. If Barely (or Smooth, its earlier name) is already installed or running from somewhere else, that copy and its
-settings are left alone and no other is installed.
+Nothing is made to start with Windows that did not before.
+
+## Coming from the separate programs
+
+Until 0.6.0-vi.7 the taskbar (Barely, before that Smooth), Tệp, Tác vụ, Cài đặt and the round buttons were programs of their own. `setup.exe` puts the
+one program in their place: it closes them, starts the new one, and only when that runs it takes the old files, shortcuts and entries away. If it
+does not start, the old ones are put back. What was on stays on: starting with Windows, the round buttons, Win+E, opening folders, and the status line of
+Claude Code. Settings, lists and notes stay where they are, in `%LOCALAPPDATA%\Smooth` or `%LOCALAPPDATA%\Barely`.
+
+The original Smooth, or a copy that runs from somewhere else, is left alone, and the taskbar of Windows Shell is not switched on beside it.
 
 ## Opening folders with Tệp
 
-Off until you ask: the box in `setup.exe`, or `files.exe --make-default`. `--undo-default` puts everything back,
+Off until you ask: the box in `setup.exe`, or `WindowsShell.exe --files --make-default`. `--undo-default` puts everything back,
 `--is-default` answers with 0 yes, 1 no, 2 partly (3 if it cannot tell). These are about folders, drives and Win+E together; in the
 settings, on the page *Tệp*, Win+E has a switch of its own.
 
@@ -32,11 +40,11 @@ All of it is below `HKCU\Software\Classes` (your account only):
 | Key | Value | Data |
 |---|---|---|
 | `Directory\shell` | (default) | `open` |
-| `Directory\shell\open\command` | (default) | `"…\files.exe" "%1"` |
+| `Directory\shell\open\command` | (default) | `"…\WindowsShell.exe" --files "%1"` |
 | | `DelegateExecute` | empty |
 | | `WindowsShell` | `takeover` |
 | `Drive\shell` and `Drive\shell\open\command` | the same as for `Directory` | |
-| `CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command` (Win+E) | (default) | `"…\files.exe" --this-pc` |
+| `CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command` (Win+E) | (default) | `"…\WindowsShell.exe" --files --this-pc` |
 | | `DelegateExecute` | empty |
 | | `WindowsShell` | `takeover` |
 
@@ -44,7 +52,7 @@ Before the first change, what was there is written to `%LOCALAPPDATA%\WindowsShe
 back. A value that another program has changed since is left as it is, and named.
 
 Control Panel, the Recycle Bin, This PC on the desktop, searches, file dialogs and "Show in folder" stay with File Explorer.
-Newer versions of Windows 11 (seen on build 26300) open File Explorer on Win+E whatever the registry says. There Barely answers the
+Newer versions of Windows 11 (seen on build 26300) open File Explorer on Win+E whatever the registry says. There the taskbar answers the
 keys itself and opens what is written here, so it has to be running; in a game Win+E stays with Windows.
 
 `%LOCALAPPDATA%\WindowsShell\handback.txt` is the last place handed back to File Explorer, so that the two cannot hand it to
@@ -52,7 +60,7 @@ each other for ever.
 
 ## If something is wrong
 
-Run `setup.exe --restore`. It does not need `files.exe`, and works without `before.json` too (then it removes what carries
+Run `setup.exe --restore`. It does not need `WindowsShell.exe`, and works without `before.json` too (then it removes what carries
 the `WindowsShell` value; what was there before is not known).
 
 By hand, in a command prompt:
