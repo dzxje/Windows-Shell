@@ -1,10 +1,11 @@
 //! The patches. Windows' own calls come back here in the middle of others, so they only note what happened; `work` does the rest,
 //! one thing after the other. This thread must never wait: a patch belongs to its window, and Windows ties the two threads' input.
-use buttons::{name_of, paint, skips, Kind, Look, HOST, SKIP_FILE};
+use buttons::{name_of, paint, skips, Kind, Look, HOST, OURS, SKIP_FILE};
 use smooth_platform::util;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -41,6 +42,8 @@ enum Ev {
     Up(isize, i32),
     Tick(isize),
     Dead(isize),
+    /// Where the buttons of its window really are, as it is now: maximised or not, and on which scale.
+    Measured(isize, (bool, u32), Area),
     /// Colours, contrast or screens changed.
     Settings,
     /// The program of this patch keeps its own buttons from now on.
@@ -52,6 +55,15 @@ thread_local! {
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static STATE: RefCell<State> = RefCell::new(State::default());
 }
+
+/// From the right edge of a window to where its buttons begin, and from its top edge to where they end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Area {
+    left: i32,
+    bottom: i32,
+}
+/// What the measuring thread sends to a patch. `wParam` is the state of the window, `lParam` the area.
+const MEASURED: u32 = WM_APP + 1;
 
 fn hwnd(h: isize) -> HWND {
     HWND(h as _)
@@ -70,6 +82,8 @@ struct Patch {
     inset: (i32, i32),
     w: i32,
     scale: f32,
+    /// What its window itself says about its buttons, for each state it has been in. Browsers draw larger ones than Windows knows of.
+    areas: HashMap<(bool, u32), Area>,
     /// The title bar beside the buttons. Empty until it could be seen.
     column: Vec<u32>,
     look: Look,
@@ -89,6 +103,8 @@ struct State {
     front: isize,
     skip: BTreeSet<String>,
     contrast: bool,
+    /// To the thread that asks windows about their buttons.
+    ask: Option<Sender<(isize, isize)>>,
 }
 
 fn list() -> Option<PathBuf> {
@@ -146,6 +162,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
         }
         WM_TIMER => push(Ev::Tick(me)),
+        MEASURED => push(Ev::Measured(me, (w.0 & 1 != 0, (w.0 >> 1) as u32), Area { left: l.0 as i32, bottom: (l.0 >> 32) as i32 })),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_THEMECHANGED => push(Ev::Settings),
         // It goes together with the window it belongs to.
@@ -181,6 +198,12 @@ fn menu(h: HWND) -> bool {
         let _ = SetForegroundWindow(h);
         let chosen = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTALIGN, p.x, p.y, None, h, None);
         let _ = DestroyMenu(m);
+        // The menu needed the keyboard; it goes back to the window we belong to.
+        if GetForegroundWindow() == h {
+            if let Ok(t) = GetWindow(h, GW_OWNER) {
+                let _ = SetForegroundWindow(t);
+            }
+        }
         chosen.0 == 1
     }
 }
@@ -205,7 +228,14 @@ fn listens(pid: u32) -> bool {
     }
 }
 
-/// A window with a title bar that has buttons, on show now. Ours have none of the kind.
+/// Our own windows have round buttons already, though not of the kind Windows knows of.
+fn ours(h: HWND) -> bool {
+    let mut b = [0u16; 32];
+    let n = unsafe { GetClassNameW(h, &mut b) } as usize;
+    OURS.contains(&String::from_utf16_lossy(&b[..n]).as_str())
+}
+
+/// A window with a title bar that has buttons, on show now.
 fn has_buttons(h: HWND) -> bool {
     unsafe {
         let style = WINDOW_STYLE(GetWindowLongW(h, GWL_STYLE) as u32);
@@ -213,6 +243,62 @@ fn has_buttons(h: HWND) -> bool {
         let mut cloaked = 0u32;
         let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4);
         style.contains(WS_CAPTION | WS_SYSMENU | WS_VISIBLE) && !style.contains(WS_CHILD) && !ex.contains(WS_EX_TOOLWINDOW) && !ex.contains(WS_EX_LAYOUTRTL) && cloaked == 0 && !IsIconic(h).as_bool()
+    }
+}
+
+/// The state of a window that decides where its buttons are.
+fn state(h: HWND) -> (bool, u32) {
+    unsafe { (IsZoomed(h).as_bool(), GetDpiForWindow(h).max(96)) }
+}
+/// What can be seen of a window.
+fn frame(h: HWND) -> Option<RECT> {
+    let mut r = RECT::default();
+    unsafe { DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).ok()? };
+    if unsafe { IsZoomed(h) }.as_bool() {
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m) }.as_bool() {
+            r = RECT { left: r.left.max(m.rcMonitor.left), top: r.top.max(m.rcMonitor.top), right: r.right.min(m.rcMonitor.right), bottom: r.bottom.min(m.rcMonitor.bottom) };
+        }
+    }
+    Some(r)
+}
+
+/// Asks a window what is where, as Windows does when the pointer is there. It may take its time, so this has a thread of its own.
+fn measure(h: HWND) -> Option<Area> {
+    let mut win = RECT::default();
+    unsafe { GetWindowRect(h, &mut win).ok()? };
+    let r = frame(h)?;
+    let s = unsafe { GetDpiForWindow(h) }.max(96) as i32;
+    let dip = |v: i32| v * s / 96;
+    // None if it does not answer.
+    let hit = |x: i32, y: i32| {
+        let (mut out, at) = (0usize, (y as u32) << 16 | (x as u32 & 0xffff));
+        let ok = unsafe { SendMessageTimeoutW(h, WM_NCHITTEST, WPARAM(0), LPARAM(at as i32 as isize), SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, Some(&mut out)) };
+        (ok.0 != 0).then_some(out as u32)
+    };
+    let (x, y) = (r.right - dip(20), r.top + dip(14));
+    if hit(x, y)? != HTCLOSE {
+        return None;
+    }
+    let button = |k: u32| [HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTHELP].contains(&k);
+    let mut left = x;
+    // There may be a thin line between two of them.
+    while left > r.left && x - left < dip(260) && (button(hit(left - 1, y)?) || button(hit(left - 1 - dip(3), y)?)) {
+        left -= 1;
+    }
+    let mut bottom = y + 1;
+    while bottom < r.bottom && bottom - r.top < dip(80) && hit(x, bottom)? == HTCLOSE {
+        bottom += 1;
+    }
+    Some(Area { left: win.right - left, bottom: bottom - win.top })
+}
+fn measuring(asked: Receiver<(isize, isize)>) {
+    while let Ok((patch, target)) = asked.recv() {
+        let before = state(hwnd(target));
+        let Some(a) = measure(hwnd(target)) else { continue };
+        if state(hwnd(target)) == before {
+            let _ = unsafe { PostMessageW(Some(hwnd(patch)), MEASURED, WPARAM((before.1 as usize) << 1 | usize::from(before.0)), LPARAM((a.bottom as isize) << 32 | a.left as isize)) };
+        }
     }
 }
 
@@ -260,12 +346,27 @@ impl State {
                     self.forget(t);
                 }
             }
+            Ev::Measured(patch, state, area) => {
+                let Some(t) = self.target_of(patch) else { return };
+                let p = self.patches.get_mut(&t).unwrap();
+                if p.areas.insert(state, area) != Some(area) {
+                    p.size = (0, 0);
+                    self.place(t);
+                    self.with(patch, |p| {
+                        p.see();
+                        p.show();
+                    });
+                }
+            }
             Ev::Skip(patch) => self.keep_own(patch),
             Ev::Tick(patch) => {
                 let Some(t) = self.target_of(patch) else { return };
                 self.patches.get_mut(&t).unwrap().size = (0, 0);
                 self.place(t);
                 if let Some(p) = self.patches.get_mut(&t) {
+                    if let Some(ask) = &self.ask {
+                        let _ = ask.send((p.window, p.target));
+                    }
                     p.tick();
                 }
             }
@@ -298,7 +399,7 @@ impl State {
             return;
         }
         let target = hwnd(h);
-        if self.contrast || !has_buttons(target) || bounds(target).is_none() {
+        if self.contrast || !has_buttons(target) || ours(target) || bounds(target).is_none() {
             return;
         }
         let mut pid = 0;
@@ -319,6 +420,7 @@ impl State {
             inset: (0, 0),
             w: 0,
             scale: 1.0,
+            areas: HashMap::new(),
             column: vec![],
             look: Look { front: h == self.front, ..Look::default() },
             pressed: None,
@@ -326,6 +428,10 @@ impl State {
             looks: 0,
             painted: None,
         };
+        // At once, so that it is known when the patch is shown for the first time.
+        if let Some(ask) = &self.ask {
+            let _ = ask.send((p.window, h));
+        }
         self.patches.insert(h, p);
         self.threads.entry(thread).or_insert_with(|| (follow(pid, thread), 0)).1 += 1;
         self.place(h);
@@ -399,6 +505,25 @@ fn follow(pid: u32, thread: u32) -> isize {
 }
 
 impl Patch {
+    /// As `bounds`, but only what can be seen, and as large as the window says they are.
+    fn bounds(&self) -> Option<RECT> {
+        let t = hwnd(self.target);
+        let mut b = bounds(t)?;
+        let mut r = RECT::default();
+        unsafe { GetWindowRect(t, &mut r).ok()? };
+        let Some(f) = frame(t) else { return Some(b) };
+        // A maximised window reaches a little beyond the screen.
+        (b.top, b.right) = (b.top.max(f.top - r.top), b.right.min(f.right - r.left));
+        if let Some(a) = self.areas.get(&state(t)) {
+            let left = r.right - r.left - a.left;
+            // The usual ones answer with sizes of long ago, smaller than what Windows paints.
+            if a.bottom > b.bottom + 2 || left < b.left - 2 {
+                b = RECT { left, top: f.top - r.top, right: f.right - r.left, bottom: a.bottom };
+            }
+        }
+        (b.right > b.left && b.bottom > b.top).then_some(b)
+    }
+
     /// Goes where the buttons are now. `false` if there are none.
     fn follow(&mut self) -> bool {
         let t = hwnd(self.target);
@@ -408,7 +533,7 @@ impl Patch {
         }
         let size = (r.right - r.left, r.bottom - r.top);
         if size != self.size {
-            let Some(b) = bounds(t) else { return false };
+            let Some(b) = self.bounds() else { return false };
             let style = WINDOW_STYLE(unsafe { GetWindowLongW(t, GWL_STYLE) } as u32);
             self.size = size;
             self.scale = unsafe { GetDpiForWindow(t) }.max(96) as f32 / 96.0;
@@ -493,7 +618,7 @@ impl Patch {
         }
     }
     fn look_height(&self) -> usize {
-        bounds(hwnd(self.target)).map_or(0, |b| (b.bottom - b.top - i32::from(!self.look.maximised)).max(0) as usize)
+        self.bounds().map_or(0, |b| (b.bottom - b.top - i32::from(!self.look.maximised)).max(0) as usize)
     }
 
     fn pointer(&mut self, x: i32) {
@@ -611,6 +736,9 @@ pub fn run() -> Result<()> {
         }
         CreateWindowExW(WS_EX_TOOLWINDOW, &name, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(module), None)?;
         STATE.with_borrow_mut(|s| {
+            let (ask, asked) = channel();
+            std::thread::spawn(move || measuring(asked));
+            s.ask = Some(ask);
             s.contrast = contrast();
             s.front = id(GetForegroundWindow());
             s.skip = list().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| skips(&t)).unwrap_or_default();
