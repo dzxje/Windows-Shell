@@ -33,6 +33,8 @@ enum Ev {
     Moved(isize),
     /// Hidden or minimised.
     Away(isize),
+    /// Closed.
+    Gone(isize),
     /// Another window has the keyboard.
     Front(isize),
     /// These are about a patch.
@@ -151,6 +153,7 @@ unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, h: HWND, object: i
     push(match event {
         EVENT_OBJECT_LOCATIONCHANGE => Ev::Moved(h),
         EVENT_OBJECT_HIDE | EVENT_OBJECT_CLOAKED | EVENT_SYSTEM_MINIMIZESTART => Ev::Away(h),
+        EVENT_OBJECT_DESTROY => Ev::Gone(h),
         EVENT_SYSTEM_FOREGROUND => Ev::Front(h),
         _ => Ev::Here(h),
     });
@@ -177,7 +180,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         MEASURED => push(Ev::Measured(me, (w.0 & 1 != 0, (w.0 >> 1) as u32), Area { left: l.0 as i32, bottom: (l.0 >> 32) as i32 })),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_THEMECHANGED => push(Ev::Settings),
-        // It goes together with the window it belongs to.
+        // Should Windows take it along with the window it belongs to.
         WM_NCDESTROY => push(Ev::Dead(me)),
         _ => return DefWindowProcW(h, m, w, l),
     }
@@ -343,7 +346,15 @@ impl State {
                     }
                 }
             }
-            Ev::Order => self.patches.values().filter(|p| p.shown && !p.above()).for_each(Patch::raise),
+            Ev::Gone(h) => self.forget(h),
+            Ev::Order => {
+                // Should one have gone without a word.
+                let gone: Vec<isize> = self.patches.keys().copied().filter(|t| !unsafe { IsWindow(Some(hwnd(*t))) }.as_bool()).collect();
+                for t in gone {
+                    self.forget(t);
+                }
+                self.patches.values().filter(|p| p.shown && !p.above()).for_each(Patch::raise);
+            }
             Ev::Settings => {
                 self.contrast = contrast();
                 let all: Vec<isize> = self.patches.keys().copied().collect();
@@ -472,7 +483,7 @@ impl State {
                 self.threads.remove(&p.thread);
             }
         }
-        // Not there any more if its window took it along.
+        // Windows does not take it along: the two belong to different programs.
         let _ = unsafe { DestroyWindow(hwnd(p.window)) };
     }
 
@@ -777,7 +788,7 @@ pub fn run() -> Result<()> {
         for (a, b) in [
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER),
+            (EVENT_OBJECT_DESTROY, EVENT_OBJECT_REORDER),
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
         ] {
             SetWinEventHook(a, b, None, Some(heard), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
