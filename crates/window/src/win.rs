@@ -241,7 +241,7 @@ fn still_over(h: HWND) -> bool {
 }
 
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    one::caught(|| unsafe { answer(h, msg, wp, lp) }).unwrap_or_default()
+    one::caught(msg, || unsafe { answer(h, msg, wp, lp) }).unwrap_or_default()
 }
 
 unsafe fn answer(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {

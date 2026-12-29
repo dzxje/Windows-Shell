@@ -51,7 +51,7 @@ pub fn data_dir() -> PathBuf {
 /// What was kept under the earlier name stays there. The copy before an update watches over the new one, and takes its place
 /// again if it does not start, and both only find each other and the settings in the same folder.
 fn data_in(base: &Path) -> PathBuf {
-    let (now, was) = (base.join(smooth_core::APP), base.join(smooth_core::WAS));
+    let (now, was) = (base.join(smooth_core::BEFORE), base.join(smooth_core::WAS));
     if was.is_dir() && !now.is_dir() {
         was
     } else {

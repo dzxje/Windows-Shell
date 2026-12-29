@@ -25,6 +25,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
+use smooth_platform::one::Kind;
 use smooth_platform::{audio, cast, keys, media, net, notify, pair, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -544,7 +545,8 @@ impl App {
             }
         }
         if smooth_platform::one::broke() {
-            panic!("in the middle of a message, see above");
+            // What happened is written down already.
+            std::panic::resume_unwind(Box::new("in the middle of a message"));
         }
         self.leave();
     }
@@ -898,10 +900,7 @@ impl App {
             Tick::Install => self.install_unseen(),
             Tick::News => self.tell_news(),
             Tick::Clean if self.st.update.busy() => {}
-            Tick::Clean => {
-                crate::update::clean();
-                crate::install::take_name();
-            }
+            Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Warmth => {
                 if let Some(n) = self.st.night {
@@ -1813,10 +1812,16 @@ impl App {
         let mut owner = HashMap::new();
         for w in &list {
             let own = smooth_core::tasks::own_shortcut(&w.aumid, &st.shortcuts, &apps).map(str::to_string);
-            let app = || smooth_core::tasks::match_app(&w.aumid, &w.exe, &apps).map(|i| st.apps[i].id.clone());
+            // The windows of this program are told apart by their names alone, also without shortcuts in the Start menu.
+            let part = Kind::of_id(&w.aumid);
+            if let Some(kind) = part {
+                st.names.entry(kind.id().into()).or_insert_with(|| kind.name(smooth_core::i18n::language_code() == "vi").into());
+            }
+            let exe = if part.is_some() { "" } else { &w.exe };
+            let app = || smooth_core::tasks::match_app(&w.aumid, exe, &apps).map(|i| st.apps[i].id.clone());
             let id = own.or_else(app).unwrap_or_else(|| {
                 // A pinned program that is not in the app list goes by its path.
-                if !w.exe.is_empty() {
+                if !exe.is_empty() {
                     w.exe.clone()
                 } else {
                     w.aumid.clone()
@@ -2577,8 +2582,8 @@ impl App {
         }
         let own = Version::own().to_string();
         match self.news.take() {
-            Some(News::Updated) => self.say_update(&tr("Barely is now {}").replace("{}", &own), tr("Click to see what is new")),
-            Some(News::Failed(v)) => self.say_update(&tr("Barely {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
+            Some(News::Updated) => self.say_update(&tr("Windows Shell is now {}").replace("{}", &own), tr("Click to see what is new")),
+            Some(News::Failed(v)) => self.say_update(&tr("Windows Shell {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
             None => {}
         }
     }
@@ -2638,7 +2643,7 @@ impl App {
     fn tell_version(&mut self, v: Version) {
         if !self.quiet() && !self.game && self.memory.tell(v) {
             let _ = store::save(&crate::update::memory_file(), &self.memory);
-            self.say_update(&tr("Barely {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
+            self.say_update(&tr("Windows Shell {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
     }
     /// Whether this version is put in place without anybody asking.

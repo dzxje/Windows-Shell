@@ -39,6 +39,8 @@ fn window(kind: Kind, args: &[String]) {
     let whole: Vec<String> = [kind.flag().to_string()].into_iter().chain(rest.iter().cloned()).collect();
     if apart || !one::hand_over(&whole, &dir) {
         show(kind, &rest, &dir);
+        // Windows opened from this one.
+        one::alone(None);
     }
 }
 

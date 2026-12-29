@@ -7,8 +7,9 @@ use std::fmt;
 pub const REPOS: [&str; 1] = ["dzxje/Windows-Shell"];
 /// The version of this copy: the one of the original it is made from, and which one of ours.
 pub const OWN: &str = env!("CARGO_PKG_VERSION");
-/// The file of a release that is the program. Copies up to 0.6.0-vi.6 look for `smooth.exe`, so a release has the same program under that name too.
-const FILE: &str = "barely.exe";
+/// The file of a release that is the program. Copies up to 0.6.0-vi.6 look for `smooth.exe` and 0.6.0-vi.7 for `barely.exe`, so a
+/// release has the same program under those names too.
+const FILE: &str = "WindowsShell.exe";
 /// Nothing this program has a reason to be bigger than.
 pub const LARGEST: u64 = 64 << 20;
 
@@ -187,9 +188,9 @@ mod tests {
             "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/dzxje/Windows-Shell/releases/tag/v0.3.0",
             "body": "## New\r\n\r\n- **Updates** from the [program](https://x.y/z) itself,\r\n  with `notes`\r\n* Second\r\n\r\nThanks!\r\n",
             "assets": [{
-                "name": "barely.exe", "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
+                "name": "WindowsShell.exe", "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
                 "url": "https://api.github.com/repos/dzxje/Windows-Shell/releases/assets/1",
-                "browser_download_url": "https://github.com/dzxje/Windows-Shell/releases/download/v0.3.0/barely.exe",
+                "browser_download_url": "https://github.com/dzxje/Windows-Shell/releases/download/v0.3.0/WindowsShell.exe",
             }],
         });
         change(&mut v);
@@ -237,13 +238,13 @@ mod tests {
         assert_eq!(answer(|v| v["assets"][0]["digest"] = Value::Null), None);
         assert_eq!(answer(|v| v["assets"][0]["digest"] = "sha256:12".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["size"] = (1u64 << 40).into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/dzxje/Windows-Shell-x/releases/download/v0.3.0/barely.exe".into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/fursonek/smooth/releases/download/v0.3.0/barely.exe".into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/dzxje/Windows-Shell/releases/download/v0.3.0/barely.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/dzxje/Windows-Shell-x/releases/download/v0.3.0/WindowsShell.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/fursonek/smooth/releases/download/v0.3.0/WindowsShell.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/dzxje/Windows-Shell/releases/download/v0.3.0/WindowsShell.exe".into()), None);
         // Half from one name and half from the other is nothing GitHub would say.
         assert_eq!(answer(|v| v["html_url"] = "https://github.com/dzxje/smooth/releases/tag/v0.3.0".into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/dzxje/smooth/releases/download/v0.3.0/barely.exe".into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/dzxje/barely/releases/download/v0.3.0/barely.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/dzxje/smooth/releases/download/v0.3.0/WindowsShell.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/dzxje/barely/releases/download/v0.3.0/WindowsShell.exe".into()), None);
         assert_eq!(read(r#"{"message": "Not Found"}"#), None);
     }
     #[test]

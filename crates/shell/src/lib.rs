@@ -27,6 +27,7 @@ mod window;
 use buttons::over;
 use smooth_core::config::Config;
 use smooth_platform::{one, taskbar, util};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 const HELP: &str = "WindowsShell [option]
@@ -38,8 +39,8 @@ const HELP: &str = "WindowsShell [option]
   --quit        end the running copy, with its windows
   --leave       end only the taskbar
   --restore     bring the Windows taskbar back
-  --install     copy to your programs, with a shortcut
-  --uninstall   remove that copy
+  --install, --uninstall
+                start setup.exe, which lies beside this program
   --version";
 
 /// How long to wait for Explorer where there is nothing else to do.
@@ -76,14 +77,19 @@ pub fn crash_hook() {
 pub fn main(args: &[String]) {
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
+    let quietly = |r: Result<(), String>| {
+        if let Err(e) = r {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
     let end = |r: windows::core::Result<()>| {
         if let Err(e) = r {
             install::failed(&e);
             std::process::exit(1);
         }
     };
-    // Windows decides until the settings are read; the questions of the installer come without that.
-    let chosen = if matches!(first, "--install" | "--uninstall") { Config::load(&app::file("config.toml")).general.language } else { smooth_core::i18n::AUTO.into() };
+    let chosen = Config::load(&app::file("config.toml")).general.language;
     smooth_core::i18n::set_language(smooth_core::i18n::resolve(&chosen, util::system_look().language));
     match first {
         "" | "--try" => run(first == "--try"),
@@ -119,8 +125,10 @@ pub fn main(args: &[String]) {
                 }
             }
         }
-        "--install" => end(install::install()),
-        "--uninstall" => end(install::uninstall()),
+        "--install" | "--uninstall" => end(install::setup(first)),
+        // For the installer: nothing to do is not a failure.
+        "--adopt" => quietly(install::adopt(Path::new(arg(1)))),
+        "--let-go" => quietly(install::let_go()),
         "--claude-statusline" => install::claude_line(),
         smooth_core::claude::FLAG => install::claude_hook(),
         "--version" => println!("{}", update::version()),
@@ -184,10 +192,14 @@ fn run(trial: bool) {
             drop(alone);
             code = guard::PANIC as i32;
             // The guard starts a new one when this process ends, but windows may still be busy here.
-            if !one::windows_of(std::process::id()).is_empty() && since.elapsed() > Duration::from_secs(60) {
-                quit_buttons();
-                if let Ok(exe) = std::env::current_exe() {
-                    code = i32::from(std::process::Command::new(exe).spawn().is_err());
+            if !one::windows_of(std::process::id()).is_empty() {
+                code = 0;
+                // As the guard does: not in circles.
+                if !trial && since.elapsed() > Duration::from_secs(60) {
+                    quit_buttons();
+                    if let Ok(exe) = std::env::current_exe() {
+                        let _ = std::process::Command::new(exe).spawn();
+                    }
                 }
             }
         }

@@ -78,6 +78,13 @@ pub fn attached(m: &Map<String, Value>) -> bool {
     hooks.values().filter_map(Value::as_array).flatten().filter_map(|g| g.get("hooks")?.as_array()).flatten().any(is_ours)
 }
 
+/// Whether hooks of ours run the program at this path.
+pub fn attached_to(m: &Map<String, Value>, program: &str) -> bool {
+    let Some(hooks) = m.get("hooks").and_then(Value::as_object) else { return false };
+    let mut all = hooks.values().filter_map(Value::as_array).flatten().filter_map(|g| g.get("hooks")?.as_array()).flatten();
+    all.any(|h| is_ours(h) && h.get("command").and_then(Value::as_str).is_some_and(|c| c.contains(program)))
+}
+
 /// Install our hooks after any existing ones. Returns false without changing anything on bad shapes.
 pub fn attach(m: &mut Map<String, Value>, command: &str) -> bool {
     if let Some(h) = m.get("hooks") {

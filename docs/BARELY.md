@@ -1,4 +1,4 @@
-<h1 align="center">Barely</h1>
+<h1 align="center">The taskbar of Windows Shell</h1>
 <p align="center">A calmer, better-looking replacement for the Windows 11 taskbar, with everything you reach for all day in one place.</p>
 <p align="center">
   <a href="https://github.com/dzxje/Windows-Shell/releases/latest"><b>Download</b></a> ·
@@ -8,24 +8,25 @@
   <a href="#questions"><b>Questions</b></a>
 </p>
 
-![The home panel, quick settings, AI limits and the bar of Barely](images/overview.png)
+![The home panel, quick settings, AI limits and the bar of Windows Shell](images/overview.png)
 
 <p align="center"><sub>Taken on a real computer. App icons, the song, the clipboard and device names are covered.</sub></p>
 
 > [!NOTE]
-> Barely is a personal, modified copy of [Smooth by fursonek](https://github.com/fursonek/smooth), based on version 0.6.0. It is not an
-> official build. The idea and most of the code are the original author's: see [Sources and credits](#sources-and-credits).
-> Up to 0.6.0-vi.6 this copy was called Smooth too. [What that means if you have it](#questions).
+> The taskbar of Windows Shell (called Barely before) is a personal, modified copy of [Smooth by fursonek](https://github.com/fursonek/smooth),
+> based on version 0.6.0. It is not an official build. The idea and most of the code are the original author's: see
+> [Sources and credits](#sources-and-credits). Up to 0.6.0-vi.6 this copy was called Smooth too, and then Barely before it became part of
+> `WindowsShell.exe`. [What that means if you have an older copy](#questions).
 
 ## Why it exists
 
 The Windows taskbar gets the job done, but it takes a strip of the screen for a row of icons, and nearly everything else sits behind another
-window: sound in one place, Bluetooth in another, the calendar in a third. Barely was made for four reasons:
+window: sound in one place, Bluetooth in another, the calendar in a third. The taskbar of Windows Shell was made for four reasons:
 
-- **The taskbar is in the way.** Barely puts a few small islands of glass in its place and leaves the rest of the screen alone.
+- **The taskbar is in the way.** It puts a few small islands of glass in its place and leaves the rest of the screen alone.
 - **Everything should be one click away.** Music, calendar, to-dos, clipboard, microphone and wireless displays, without opening five windows.
-- **AI has limits.** If you work with Claude, or with Gemini in Antigravity, you see how much is left before it runs out, and Barely
-  can tell you when Claude Code needs you.
+- **AI has limits.** If you work with Claude, or with Gemini in Antigravity, you see how much is left before it runs out, and it can tell
+  you when Claude Code needs you.
 - **It should speak Vietnamese first.** Everything in this copy is in Vietnamese, with the lunar calendar and dates typed the Vietnamese way.
 
 ## Is it for you?
@@ -86,14 +87,15 @@ something starts.
 ### AI limits at a glance
 
 How much of your Claude, Codex and Antigravity plans (which include Gemini) is left, when it starts over, and whether it will last. If you
-use Claude Code, switch on its alerts under *Settings → Notifications*: Barely then tells you when a session waits for your answer or is
-done, and a click brings you to its window. This adds a few lines to the settings of Claude Code, which switching it off removes.
+use Claude Code, switch on its alerts under *Settings → Notifications*: the taskbar of Windows Shell then tells you when a session waits for
+your answer or is done, and a click brings you to its window. This adds a few lines to the settings of Claude Code, which switching it off
+removes.
 
 ### Your projects and pull requests
 
 The GitHub panel lists the projects on this PC that are kept with Git: the branch, what changed, what waits to be pushed or pulled. With
 [GitHub CLI](https://cli.github.com) it also lists your pull requests and those that wait for your review, and the bar counts the ones that
-need you. A click opens the folder or the page. Barely only looks; it never commits, pushes or pulls.
+need you. A click opens the folder or the page. It only looks; it never commits, pushes or pulls.
 
 ### Shortcuts of your own
 
@@ -105,27 +107,34 @@ Give 25 functions the keys you like, for example <kbd>Ctrl</kbd>+<kbd>M</kbd> to
 
 You need **Windows 11, 64-bit**. No installation and no administrator rights.
 
-1. Download `barely.exe` from the [latest release](https://github.com/dzxje/Windows-Shell/releases/latest).
+1. Download `WindowsShell.exe` (and `setup.exe` if you want to install it) from the
+   [latest release](https://github.com/dzxje/Windows-Shell/releases/latest).
 2. Open a terminal in its folder and try it **beside** your taskbar. Nothing is hidden, and only the Windows key is taken:
 
    ```powershell
-   .\barely.exe --try
+   .\WindowsShell.exe --try
    ```
 
-3. Not for you? `.\barely.exe --quit` ends it. Like it? `.\barely.exe --install` copies it to your programs, adds it to the Start menu, and
-   starts it for real, in place of the Windows taskbar.
+3. Not for you? `.\WindowsShell.exe --leave` ends the taskbar (`--quit` ends the round buttons and open windows too). Like it? Run
+   `setup.exe` (or `.\WindowsShell.exe --install`, which starts the `setup.exe` lying beside it) to install it for your account; see
+   [INSTALL.md](INSTALL.md).
 
-It is in the language of Windows, if that is one of its 16; another can be chosen under *Settings → General*. [Getting started](GETTING-STARTED.md) shows every step, also
-what to do when Windows warns about the file.
+It is in the language of Windows, if that is one of its 16; another can be chosen under *Settings → General*.
+[Getting started](GETTING-STARTED.md) shows every step, also what to do when Windows warns about the file.
 
 | Command | What it does |
 |---|---|
-| `barely.exe` | Runs for real, in place of the Windows taskbar |
-| `barely.exe --try` | Runs beside the taskbar |
-| `barely.exe --quit` | Quits |
-| `barely.exe --restore` | Brings the Windows taskbar back |
-| `barely.exe --install` | Copies it to your programs, with a shortcut |
-| `barely.exe --uninstall` | Removes that copy |
+| `WindowsShell.exe` | Runs the taskbar in place of the Windows taskbar (or opens the settings of the running one) |
+| `WindowsShell.exe --try` | Runs beside the taskbar |
+| `WindowsShell.exe --leave` | Ends only the taskbar |
+| `WindowsShell.exe --quit` | Ends the taskbar, the round buttons and the windows (a Files window that is copying stays until it is done) |
+| `WindowsShell.exe --restore` | Brings the Windows taskbar back |
+| `WindowsShell.exe --install` | Starts the `setup.exe` lying beside it |
+| `WindowsShell.exe --uninstall` | Starts the `setup.exe` lying beside it |
+| `WindowsShell.exe --version` | Prints the version |
+
+The same program opens the other parts with `--files [folder]`, `--tasks`, `--settings` and `--buttons` (`--buttons --quit` ends the round
+buttons).
 
 ## Shortcuts
 
@@ -145,33 +154,33 @@ another key. Combinations that nearly every app needs, such as <kbd>Ctrl</kbd>+<
 
 ## Questions
 
-**Can I lose my taskbar?** It is only hidden. When Barely quits or crashes, a second, tiny program brings it back. If it is ever still
-missing, run `barely.exe --restore`.
+**Can I lose my taskbar?** It is only hidden. When the taskbar of Windows Shell quits or crashes, a small guard process beside it brings the
+Windows taskbar back. If it is ever still missing, run `WindowsShell.exe --restore`.
 
 **Does it slow the computer down?** On a laptop with two screens it used about 39 MB of memory a minute after its panels were closed, and
 about 3 % of one processor core. That comes on top of the Windows taskbar, which keeps running.
 
 **Why does Windows warn me?** The program is not signed, as a certificate costs money. The source is all here, and each release shows the
-SHA-256 of its file and, from 0.6.0-vi.5 on, proves that GitHub built it from this code (`gh attestation verify barely.exe -R dzxje/Windows-Shell`).
+SHA-256 of its files and, from 0.6.0-vi.5 on, proves that GitHub built it from this code (`gh attestation verify WindowsShell.exe -R dzxje/Windows-Shell`).
 
 **Does it update itself?** Yes, from 0.5.0-vi.3 on. It asks GitHub a few times a day, checks what it downloads, and puts it in place while you
 are away from the computer. If the new version does not start, the old one comes back. You can switch this off under *Settings → About*.
 Older copies have to be replaced by hand once.
 
-**I have it as Smooth. What now?** Nothing. It updates itself to Barely and keeps your settings, lists, shortcuts and calendars. They stay in
-`%LOCALAPPDATA%\Smooth`, and an installed copy stays in its folder; only the name you see changes. If you want the folder of the program to have
-the new name too, download `barely.exe` once and run `.\barely.exe --install`: it takes the place of the old copy.
+**I have it as Smooth or Barely. What now?** Releases still carry the same program under `barely.exe` and `smooth.exe` so older copies find
+their update, and your settings, lists, shortcuts and calendars stay where they are (`%LOCALAPPDATA%\Smooth` or `%LOCALAPPDATA%\Barely`). To
+move an installed copy to `WindowsShell.exe`, run `setup.exe`: see [INSTALL.md](INSTALL.md).
 
-**How do I remove it?** Under *Installed apps* in Windows, or with `barely.exe --uninstall`. If you never installed it, run
-`.\barely.exe --uninstall` all the same, which also undoes starting with Windows and the link to Claude Code, then delete the file.
+**How do I remove it?** Under *Installed apps* in Windows, with `setup.exe --uninstall`, or with `WindowsShell.exe --uninstall` (which
+starts the `setup.exe` lying beside it). See [INSTALL.md](INSTALL.md).
 
 ## Calendars and AI limits
 
 **Calendars** (Settings → Calendars): paste the iCal address of a calendar (in Google Calendar, the *secret address in iCal format*),
 or enter a Notion integration token.
 
-**AI limits** (Settings → AI limits): Barely asks the `claude` and `agy` programs on your computer, and reads the numbers the Claude
-app, Codex and T3 Code leave there. You can also add a JSON file or an `https://` address of your own:
+**AI limits** (Settings → AI limits): the taskbar of Windows Shell asks the `claude` and `agy` programs on your computer, and reads the
+numbers the Claude app, Codex and T3 Code leave there. You can also add a JSON file or an `https://` address of your own:
 
 ```json
 {
@@ -185,7 +194,7 @@ may be left out.
 
 ## Privacy
 
-Barely has no account and sends no usage statistics. These parts use the network:
+The taskbar of Windows Shell has no account and sends no usage statistics. These parts use the network:
 
 | Part | What is sent, and where |
 |---|---|
@@ -194,14 +203,14 @@ Barely has no account and sends no usage statistics. These parts use the network
 | Pull requests | A question about yours, sent to GitHub by `gh` with your own sign-in |
 | Calendars | A request to each iCal address you add |
 | Notion | Your token, to Notion; on your computer it is kept encrypted |
-| AI limits | `claude` and `agy` ask Anthropic and Google themselves, with their own sign-in, which Barely never reads. **This is on by default** if you have those programs; turn it off under Settings → AI limits |
+| AI limits | `claude` and `agy` ask Anthropic and Google themselves, with their own sign-in, which it never reads. **This is on by default** if you have those programs; turn it off under Settings → AI limits |
 | Limits of your own | A request to each `https://` address you add |
 
-To notice when you reach a limit, Barely also reads the end of the session logs of Claude Code and Codex, and their beginning to find the
+To notice when you reach a limit, it also reads the end of the session logs of Claude Code and Codex, and their beginning to find the
 folders of your projects (Claude Code only). That stays on your computer, as do the clipboard list, your to-dos and your screen time.
 
-Login codes from notifications are never written to the disk unless you pin one, and are gone when Barely closes. A code you copy that no
-notification brought is kept like any other text, if Barely remembers what you copy.
+Login codes from notifications are never written to the disk unless you pin one, and are gone when the taskbar of Windows Shell closes. A
+code you copy that no notification brought is kept like any other text, if it remembers what you copy.
 
 Calendar addresses and the clipboard list are kept on your computer without encryption, in `%LOCALAPPDATA%\Barely`, or in
 `%LOCALAPPDATA%\Smooth` if you had it under that name. Do not share that folder: a secret calendar address lets anyone who has it read the
@@ -239,7 +248,9 @@ and data live in `%LOCALAPPDATA%\Barely` (or `Smooth`, for whoever had it before
 | [`../crates/compose`](../crates/compose) | Glass, shadows and text on the Windows compositor |
 | [`../crates/core`](../crates/core) | Logic that never calls Windows, with unit tests |
 | [`../crates/platform`](../crates/platform) | Sound, windows, network, notifications, taskbar |
-| [`../crates/shell`](../crates/shell) | The program and its interface |
+| [`../crates/shell`](../crates/shell) | Library for the taskbar and its interface |
+| [`../crates/app`](../crates/app) | The `WindowsShell.exe` program, calling `shell`, `files`, `tasks`, `settings` and `buttons` |
+| [`../crates/setup`](../crates/setup) | The `setup.exe` installer |
 
 The libraries keep the names of the original, such as `smooth-core`, so that its changes can still be merged.
 [DESIGN.md](DESIGN.md) explains how it works, and [CONTRIBUTING.md](../CONTRIBUTING.md) how to change it. Both come from the
@@ -247,8 +258,8 @@ original, with additions for this copy.
 
 ## Sources and credits
 
-Barely is made from **Smooth**, which was created by **[fursonek](https://github.com/fursonek)** and is developed with its contributors. The
-idea, the design and most of the code here are theirs. If you like Barely, please star and support
+The taskbar of Windows Shell (called Barely before) is made from **Smooth**, which was created by **[fursonek](https://github.com/fursonek)**
+and is developed with its contributors. The idea, the design and most of the code here are theirs. If you like it, please star and support
 [the original project](https://github.com/fursonek/smooth).
 
 | | |
@@ -289,4 +300,4 @@ change and share it. If you share it, include the source, keep the credits, say 
 The original author also offers `motion`, `shapes` and `compose` under MIT or Apache 2.0, whichever you prefer; the texts are in their
 folders.
 
-Barely is not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
+Windows Shell is not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.

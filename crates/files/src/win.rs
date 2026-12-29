@@ -290,7 +290,7 @@ pub fn ime_at(window: isize, x: i32, y: i32, height: i32) {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    one::caught(|| unsafe { answer(h, m, w, l) }).unwrap_or_default()
+    one::caught(m, || unsafe { answer(h, m, w, l) }).unwrap_or_default()
 }
 
 unsafe fn answer(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {

@@ -355,6 +355,13 @@ pub fn launch(id: &str, admin: bool) -> bool {
     if id.starts_with("steam:") {
         return crate::util::open(id);
     }
+    if let Some(kind) = crate::one::Kind::of_id(id) {
+        // Another process is needed only for more rights.
+        return match std::env::current_exe() {
+            Ok(me) if admin => crate::util::run(&me.to_string_lossy(), &format!("{} {}", kind.flag(), crate::one::APART), true),
+            _ => crate::one::start(kind, &[]),
+        };
+    }
     let direct = id.contains(":\\");
     if admin && !direct {
         // Only a real program can be started as administrator.
@@ -556,11 +563,25 @@ fn link_target(lnk: &str) -> Option<String> {
 
 /// Put a shortcut to a program in a folder.
 pub fn write_link(at: &Path, exe: &str, args: &str, about: &str) -> Result<()> {
+    link(at, exe, args, about, None)
+}
+/// For one of several things that share a program: with the icon of that number, and the name (`AppUserModelID`) its windows have.
+pub fn write_link_as(at: &Path, exe: &str, args: &str, about: &str, icon: u16, id: &str) -> Result<()> {
+    link(at, exe, args, about, Some((icon, id)))
+}
+fn link(at: &Path, exe: &str, args: &str, about: &str, part: Option<(u16, &str)>) -> Result<()> {
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         l.SetPath(&HSTRING::from(exe))?;
         l.SetArguments(&HSTRING::from(args))?;
         l.SetDescription(&HSTRING::from(about))?;
+        if let Some((icon, id)) = part {
+            // A number below zero is that of the icon itself, not its place among them.
+            l.SetIconLocation(&HSTRING::from(exe), -i32::from(icon))?;
+            let store: windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore = l.cast()?;
+            store.SetValue(&PKEY_AppUserModel_ID, &windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from(id))?;
+            store.Commit()?;
+        }
         l.cast::<IPersistFile>()?.Save(&HSTRING::from(at.as_os_str()), true)
     }
 }

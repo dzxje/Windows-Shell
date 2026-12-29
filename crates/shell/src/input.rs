@@ -14,7 +14,7 @@ use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::{rect, Rect};
-use smooth_platform::{apps, audio, clipboard, keys, taskbar, util, wins};
+use smooth_platform::{apps, audio, clipboard, keys, one, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -1101,7 +1101,7 @@ impl App {
         use keys::Key;
         if self.st.recording.as_ref().filter(|_| !matches!(k, Key::Switch(_) | Key::SwitchKey(_) | Key::SwitchDone)).is_some() {
             if k != Key::Win {
-                self.refuse(tr("Barely already uses these keys"), None);
+                self.refuse(tr("Windows Shell already uses these keys"), None);
             }
             return;
         }
@@ -1210,8 +1210,14 @@ impl App {
         self.close(false);
         self.expect();
         util::thread("files", move || {
+            let me = std::env::current_exe().is_ok_and(|e| e.as_os_str().eq_ignore_ascii_case(&exe));
+            if me && one::start(one::Kind::Files, &["--this-pc"]) {
+                return;
+            }
+            // Before everything was one program, Files was one of its own.
+            let args = if exe.to_lowercase().ends_with(&format!("\\{}", one::EXE.to_lowercase())) { "--files --this-pc" } else { "--this-pc" };
             // Moved or removed since: better File Explorer than nothing.
-            if !util::run(&exe, "--this-pc", false) {
+            if !util::run(&exe, args, false) {
                 util::run("explorer.exe", "", false);
             }
         });

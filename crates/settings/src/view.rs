@@ -295,7 +295,7 @@ fn slider(ui: &mut Ui, mut r: Rect, title: &str, value: f32, able: bool) {
 }
 
 fn ask(ui: &mut Ui) {
-    let path = ui.st.facts.parts.as_ref().and_then(|p| p.files.path.clone()).unwrap_or_default();
+    let path = ui.st.facts.parts.as_ref().map(|p| p.path.clone()).unwrap_or_default();
     let head = ui.t("Mở thư mục bằng Tệp?", "Open folders with Files?").to_string();
     let body = if ui.st.vi() {
         format!(

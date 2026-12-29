@@ -21,7 +21,7 @@ pub fn wanted() -> bool {
     use windows::Win32::System::Registry::HKEY_CURRENT_USER;
     match state_file().and_then(|f| std::fs::read_to_string(f).ok()) {
         Some(t) => t.trim() == "1",
-        None => smooth_platform::util::reg_text(HKEY_CURRENT_USER, smooth_platform::one::RUN, RUN_NAME).is_some(),
+        None => smooth_platform::util::reg_text(HKEY_CURRENT_USER, smooth_platform::one::RUN_KEY, RUN_NAME).is_some(),
     }
 }
 #[cfg(windows)]

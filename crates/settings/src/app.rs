@@ -372,8 +372,8 @@ impl App {
             Act::ShellQuit => self.order(Order::ShellQuit),
             Act::ShellSettings => self.order(Order::ShellSettings),
             Act::ShellAutostart(on) => self.order(Order::Autostart(on)),
-            Act::OpenFiles => self.order(Order::Open("files.exe")),
-            Act::OpenTasks => self.order(Order::Open("tasks.exe")),
+            Act::OpenFiles => self.order(Order::Open(Kind::Files)),
+            Act::OpenTasks => self.order(Order::Open(Kind::Tasks)),
             Act::Default(true) => {
                 self.st.typing = false;
                 self.st.ask = true;
