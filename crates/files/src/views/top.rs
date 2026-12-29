@@ -61,9 +61,11 @@ const GAP: f32 = 2.0;
 fn room(width: f32) -> f32 {
     width - 2.0 * PAD - 32.0
 }
-/// The width of each tab: together they fill the row.
+/// The widest a tab gets, so that a single one does not lie across the window like a bar.
+const TAB_MOST: f32 = 300.0;
+/// The width of each tab: together they fill the row, unless there are only a few in a wide window.
 pub fn tab_width(width: f32, tabs: usize) -> f32 {
-    ((room(width) - GAP * (tabs.max(1) - 1) as f32) / tabs.max(1) as f32).max(TAB)
+    ((room(width) - GAP * (tabs.max(1) - 1) as f32) / tabs.max(1) as f32).clamp(TAB, TAB_MOST)
 }
 /// The tabs there is room for: those around the one that is open. Ctrl+Tab goes on to the others.
 fn shown_tabs(width: f32, tabs: usize, active: usize) -> std::ops::Range<usize> {

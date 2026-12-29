@@ -220,7 +220,15 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
     pub fn switch(&mut self, r: Rect, on: bool, able: bool, act: M::Act, name: &str) {
         let a = rect(r.right() - SWITCH_W, r.cy() - 11.0, SWITCH_W, 22.0);
         let k = if able { 1.0 } else { 0.45 };
-        let (back, knob) = if on { (self.pal.accent, self.pal.on_accent) } else { (self.pal.track, if self.pal.dark || self.st.look().contrast { self.pal.dim } else { Color::WHITE }) };
+        let (back, knob) = if on {
+            (self.pal.accent, self.pal.on_accent)
+        } else {
+            if self.pal.dark || self.st.look().contrast {
+                (self.pal.track, self.pal.dim)
+            } else {
+                (Color::BLACK.alpha(0.2), Color::WHITE)
+            }
+        };
         self.p.fill(a, 11.0, back.alpha(back.a * k));
         if self.st.look().contrast {
             self.p.stroke(a, 11.0, 1.0, self.pal.line);
