@@ -13,16 +13,47 @@ use windows::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT, MODIFIERKEYS_
 /// The headers have no name for Alt in these flags.
 const MK_ALT: u32 = 0x20;
 use windows::Win32::UI::Shell::{DragQueryFileW, SHDoDragDrop, HDROP};
+use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, PostQuitMessage, TranslateMessage, MSG};
 
 thread_local! {
     /// The folder files would go to where the pointer is, for the cursor's sake.
     static INTO: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The window has said so since it was last asked.
     static ANSWERED: Cell<bool> = const { Cell::new(false) };
+    /// Files that are only on loan are being fetched.
+    static HELD: Cell<bool> = const { Cell::new(false) };
     /// What is being dragged over the window.
     static OVER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Whether dragged files are on loan: programs such as unpackers write them for the drag alone, and delete them right after.
+pub fn on_loan(paths: &[String]) -> bool {
+    let temp = std::env::temp_dir().to_string_lossy().to_lowercase();
+    let temp = temp.trim_end_matches('\\');
+    let within = |p: &String| p.to_lowercase().strip_prefix(temp).is_some_and(|r| r.starts_with('\\'));
+    // Mail attachments are lent from the store of the internet.
+    paths.iter().any(|p| within(p) || p.to_lowercase().contains(r"\inetcache\"))
+}
+/// The one who lent files waits for as long as this is so.
+pub fn hold(on: bool) {
+    HELD.set(on);
+}
+/// Lets the program go on, and does not return before it has what it was lent.
+fn keep_hold() {
+    let mut m = MSG::default();
+    while HELD.get() {
+        unsafe {
+            if GetMessageW(&mut m, None, 0, 0).0 <= 0 {
+                // The program ends; the loop around this one has to hear of it too.
+                PostQuitMessage(m.wParam.0 as i32);
+                return HELD.set(false);
+            }
+            let _ = TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+        pump();
+    }
+}
 /// The window says where a drop would go: none where nothing can be dropped.
 pub fn set_target(dir: Option<String>) {
     INTO.set(dir);
@@ -164,6 +195,8 @@ impl IDropTarget_Impl for Target_Impl {
             push(Ev::Dropped { paths: OVER.take(), into, moving: unsafe { *effect } == DROPEFFECT_MOVE });
         }
         self.left();
+        pump();
+        keep_hold();
         // We move the files ourselves, later. A source told "move" would delete them now.
         if !effect.is_null() && unsafe { *effect } == DROPEFFECT_MOVE {
             unsafe { *effect = DROPEFFECT_NONE };
@@ -203,6 +236,14 @@ mod tests {
         assert!(moves(r"C:\a\x", r"D:\b", Keys { shift: true, ..none }));
         assert!(moves(r"\\s\sh\a", r"\\S\SH\b", none));
         assert!(!moves(r"\\s\sh\a", r"\\s\other", none));
+    }
+    #[test]
+    fn files_of_a_moment() {
+        let temp = std::env::temp_dir();
+        let of = |p: &std::path::Path| on_loan(&[p.to_string_lossy().to_uppercase()]);
+        assert!(of(&temp.join(r"7zO12\a.txt")));
+        assert!(!of(&temp) && !of(&temp.with_file_name("Temporary").join("a.txt")));
+        assert!(on_loan(&[r"C:\Users\an\AppData\Local\Microsoft\Windows\INetCache\Content.Outlook\X\a.pdf".into()]));
     }
     #[test]
     fn nothing_goes_into_itself_or_where_it_already_is() {

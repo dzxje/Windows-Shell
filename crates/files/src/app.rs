@@ -79,6 +79,8 @@ pub struct App {
     mouse: input::Mouse,
     /// The user is dragging these files out of the window, or is about to.
     out: Option<Vec<String>>,
+    /// The job that fetches files which are only on loan.
+    held: Option<u64>,
 }
 
 impl App {
@@ -109,6 +111,7 @@ impl App {
             cut_jobs: HashSet::new(),
             mouse: input::Mouse::default(),
             out: None,
+            held: None,
         })
     }
 
@@ -130,6 +133,10 @@ impl App {
             for m in answers {
                 self.answer(m);
             }
+        }
+        if self.held.is_some_and(|id| !self.st.jobs.iter().any(|j| j.id == id)) {
+            self.held = None;
+            dnd::hold(false);
         }
         self.flush();
     }

@@ -148,7 +148,12 @@ impl App {
             }
             Ev::Close => self.close(),
             Ev::Over(at) => self.over(at.map(|(x, y, keys)| (dip(x, y), keys))),
-            Ev::Dropped { paths, into, moving } => self.transfer(paths, into, moving, false),
+            Ev::Dropped { paths, into, moving } => {
+                let lent = dnd::on_loan(&paths);
+                let job = self.transfer(paths, into, moving, false);
+                self.held = job.filter(|_| lent);
+                dnd::hold(self.held.is_some());
+            }
             Ev::Ask(uia::Ask::Press(Act::Row(row))) => {
                 self.select_row(row);
                 self.open();

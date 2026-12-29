@@ -299,18 +299,18 @@ impl App {
     }
 
     /// Copies or moves files into a folder.
-    pub(super) fn transfer(&mut self, from: Vec<String>, to: String, moving: bool, pasting_cut: bool) {
+    pub(super) fn transfer(&mut self, from: Vec<String>, to: String, moving: bool, pasting_cut: bool) -> Option<u64> {
         let home = |p: &String| path::parent(p).is_some_and(|d| path::same(&d, &to));
         if moving && from.iter().all(home) {
-            return;
+            return None;
         }
         let what = what_of(&from, self.st.lang(), &to);
         let (kind, work) = if moving { (JobKind::Move, Work::Move { from, to }) } else { (JobKind::Copy, Work::Copy { from, to }) };
-        if let Some(id) = self.job(kind, what, work) {
-            if pasting_cut {
-                self.cut_jobs.insert(id);
-            }
+        let id = self.job(kind, what, work)?;
+        if pasting_cut {
+            self.cut_jobs.insert(id);
         }
+        Some(id)
     }
 
     pub(super) fn delete(&mut self, forever: bool) {
