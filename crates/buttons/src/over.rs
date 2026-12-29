@@ -1,14 +1,15 @@
 //! The patches. Windows' own calls come back here in the middle of others, so they only note what happened; `work` does the rest,
 //! one thing after the other.
 //!
-//! A patch is a window of its own and only follows the other one. It must not be owned by it, though that would keep it in place for
-//! free: Windows then ties the keyboard and the pointer of both together, and through us those of all programs. When one of them
-//! hung, a click on another took seconds to get there.
+//! A patch is owned by the window it covers, which keeps it right above that one at every moment. Windows then also ties the keyboard
+//! and the pointer of both together, and through us those of all programs: when one hung, a click on another took seconds to get
+//! there. So that tie is undone at once, see `create`.
 use buttons::{name_of, paint, skips, Kind, Look, HOST, OURS, SKIP_FILE};
 use smooth_platform::util;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -62,9 +63,10 @@ thread_local! {
     static EVENTS: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static STATE: RefCell<State> = RefCell::new(State::default());
+    static KNOWN: RefCell<Known> = RefCell::new(Known::default());
 }
 
-/// From the right edge of a window to where its buttons begin, and from its top edge to where they end.
+/// From the right edge of what can be seen of a window to where its buttons begin, and from the top edge to where they end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Area {
     left: i32,
@@ -80,12 +82,25 @@ fn id(h: HWND) -> isize {
     h.0 as isize
 }
 
+/// Which title bar: of what program, on which scale, maximised, in front, and how high.
+type Bar = (Rc<str>, u32, bool, bool, usize);
+/// What was seen before, so that a patch need not wait for the next look when its window changes, or for one that is new.
+#[derive(Default)]
+struct Known {
+    columns: HashMap<Bar, Vec<u32>>,
+    areas: HashMap<(Rc<str>, (bool, u32)), Area>,
+}
+
 struct Patch {
+    /// The name of its program.
+    program: Rc<str>,
     window: isize,
     target: isize,
     thread: u32,
     /// Of the window, when the place was last worked out.
     size: (i32, i32),
+    /// What it was then: its state and its style.
+    kind: Option<((bool, u32), WINDOW_STYLE)>,
     /// Where the buttons are, from the right and the top edge of the window.
     inset: (i32, i32),
     w: i32,
@@ -94,6 +109,8 @@ struct Patch {
     areas: HashMap<(bool, u32), Area>,
     /// The title bar beside the buttons. Empty until it could be seen.
     column: Vec<u32>,
+    /// Which one that is.
+    now: Option<Bar>,
     look: Look,
     /// Until when it is pressed on the button it began on.
     pressed: Option<Kind>,
@@ -285,8 +302,6 @@ fn frame(h: HWND) -> Option<RECT> {
 
 /// Asks a window what is where, as Windows does when the pointer is there. It may take its time, so this has a thread of its own.
 fn measure(h: HWND) -> Option<Area> {
-    let mut win = RECT::default();
-    unsafe { GetWindowRect(h, &mut win).ok()? };
     let r = frame(h)?;
     let s = unsafe { GetDpiForWindow(h) }.max(96) as i32;
     let dip = |v: i32| v * s / 96;
@@ -310,7 +325,7 @@ fn measure(h: HWND) -> Option<Area> {
     while bottom < r.bottom && bottom - r.top < dip(80) && hit(x, bottom)? == HTCLOSE {
         bottom += 1;
     }
-    Some(Area { left: win.right - left, bottom: bottom - win.top })
+    Some(Area { left: r.right - left, bottom: bottom - r.top })
 }
 fn measuring(asked: Receiver<(isize, isize)>) {
     while let Ok((patch, target)) = asked.recv() {
@@ -346,6 +361,7 @@ impl State {
                 for t in [before, h] {
                     if let Some(p) = self.patches.get_mut(&t) {
                         p.look.front = t == h;
+                        p.recall(p.column.len());
                         p.look_soon();
                         p.show();
                         if p.shown {
@@ -382,6 +398,7 @@ impl State {
             Ev::Measured(patch, state, area) => {
                 let Some(t) = self.target_of(patch) else { return };
                 let p = self.patches.get_mut(&t).unwrap();
+                KNOWN.with_borrow_mut(|k| k.areas.insert((p.program.clone(), state), area));
                 if p.areas.insert(state, area) != Some(area) {
                     p.size = (0, 0);
                     self.place(t);
@@ -445,16 +462,21 @@ impl State {
             return;
         }
         let Ok(window) = create(target) else { return };
+        let program: Rc<str> = name.into();
+        let areas = KNOWN.with_borrow(|k| k.areas.iter().filter(|a| a.0 .0 == program).map(|a| (a.0 .1, *a.1)).collect());
         let p = Patch {
+            program,
             window: id(window),
             target: h,
             thread,
             size: (0, 0),
+            kind: None,
             inset: (0, 0),
             w: 0,
             scale: 1.0,
-            areas: HashMap::new(),
+            areas,
             column: vec![],
+            now: None,
             look: Look { front: h == self.front, ..Look::default() },
             pressed: None,
             shown: false,
@@ -520,7 +542,13 @@ fn create(target: HWND) -> Result<HWND> {
     unsafe {
         let module = GetModuleHandleW(None)?;
         let ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let h = CreateWindowExW(ex, PATCH, w!(""), WS_POPUP, 0, 0, 1, 1, None, None, Some(module.into()), None)?;
+        let new = |owner| CreateWindowExW(ex, PATCH, w!(""), WS_POPUP, 0, 0, 1, 1, owner, None, Some(module.into()), None);
+        let mut h = new(Some(target))?;
+        if !AttachThreadInput(GetCurrentThreadId(), GetWindowThreadProcessId(target, None), false).as_bool() {
+            // Then rather on its own, and in its place a moment later: see `raise`.
+            let _ = DestroyWindow(h);
+            h = new(None)?;
+        }
         SetWindowLongPtrW(h, GWLP_USERDATA, id(target));
         // Not in the pictures of Win+Tab, and "show desktop" does not see it.
         let on = BOOL(1);
@@ -546,14 +574,36 @@ impl Patch {
         let Some(f) = frame(t) else { return Some(b) };
         // A maximised window reaches a little beyond the screen.
         (b.top, b.right) = (b.top.max(f.top - r.top), b.right.min(f.right - r.left));
-        if let Some(a) = self.areas.get(&state(t)) {
-            let left = r.right - r.left - a.left;
+        let now = state(t);
+        // Not asked yet since it was maximised or made smaller: then most likely as before.
+        if let Some(a) = self.areas.get(&now).or_else(|| self.areas.get(&(!now.0, now.1))) {
+            let (left, bottom) = (f.right - r.left - a.left, f.top - r.top + a.bottom);
             // The usual ones answer with sizes of long ago, smaller than what Windows paints.
-            if a.bottom > b.bottom + 2 || left < b.left - 2 {
-                b = RECT { left, top: f.top - r.top, right: f.right - r.left, bottom: a.bottom };
+            if bottom > b.bottom + 2 || left < b.left - 2 {
+                b = RECT { left, top: f.top - r.top, right: f.right - r.left, bottom };
             }
         }
         (b.right > b.left && b.bottom > b.top).then_some(b)
+    }
+
+    fn bar(&self, h: usize) -> Bar {
+        (self.program.clone(), (self.scale * 96.0) as u32, self.look.maximised, self.look.front, h)
+    }
+    /// The title bar as it is now is that high. Until it can be seen it is taken to look as it did the last time, or else as it did a
+    /// moment ago. A window that is new waits for the first look: it is only fading in.
+    fn recall(&mut self, h: usize) {
+        let bar = self.bar(h);
+        if self.now.replace(bar.clone()) == Some(bar.clone()) || self.column.is_empty() || h == 0 {
+            return;
+        }
+        let known = KNOWN.with_borrow(|k| k.columns.get(&bar).cloned());
+        if let Some(c) = known {
+            self.column = c;
+        } else if self.column.len() != h {
+            let n = self.column.len();
+            self.column = (0..h).map(|y| self.column[y * n / h]).collect();
+        }
+        self.look_soon();
     }
 
     /// Goes where the buttons are now. `false` if there are none.
@@ -564,9 +614,14 @@ impl Patch {
             return false;
         }
         let size = (r.right - r.left, r.bottom - r.top);
-        if size != self.size {
+        let style = WINDOW_STYLE(unsafe { GetWindowLongW(t, GWL_STYLE) } as u32);
+        if size != self.size && self.size != (0, 0) && self.kind == Some((state(t), style)) {
+            // Pulled larger or smaller the buttons keep their distance from the edge. To ask for them each time would be a step behind.
+            self.size = size;
+            self.look_soon();
+        } else if size != self.size {
             let Some(b) = self.bounds() else { return false };
-            let style = WINDOW_STYLE(unsafe { GetWindowLongW(t, GWL_STYLE) } as u32);
+            self.kind = Some((state(t), style));
             self.size = size;
             self.scale = unsafe { GetDpiForWindow(t) }.max(96) as f32 / 96.0;
             self.look.maximised = unsafe { IsZoomed(t) }.as_bool();
@@ -576,10 +631,7 @@ impl Patch {
             let line = if self.look.maximised { 0 } else { 1 };
             let h = (b.bottom - b.top - line).max(1) as usize;
             (self.inset, self.w) = ((size.0 - b.left, b.top + line), b.right - b.left - line);
-            if h != self.column.len() {
-                self.column.clear();
-                self.look_soon();
-            }
+            self.recall(h);
         }
         let (x, y) = (r.right - self.inset.0, r.top + self.inset.1);
         let _ = unsafe { SetWindowPos(hwnd(self.window), None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOREDRAW) };
@@ -628,7 +680,7 @@ impl Patch {
             if self.raised.1 > 30 {
                 return;
             }
-            let how = SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let how = SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
             if top(me) != top(t) {
                 let _ = SetWindowPos(me, Some(if top(t) { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, how);
             }
@@ -671,10 +723,23 @@ impl Patch {
         let ours = |y: i32| unsafe { id(GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT)) == self.target };
         // Above the screen there is nothing to be read, when maximised.
         if ![y.max(r.top + 9), y + h as i32 / 2, y + h as i32 - 1].into_iter().all(ours) {
+            if self.column.is_empty() {
+                self.column = KNOWN.with_borrow(|k| k.columns.get(&self.bar(h)).cloned()).unwrap_or_default();
+            }
             return;
         }
         if let Some(c) = read(x, y, h as i32) {
             self.column = c;
+            // What is seen first may still be on its way.
+            if self.looks > 0 {
+                let bar = self.bar(h);
+                KNOWN.with_borrow_mut(|k| {
+                    if k.columns.len() > 500 {
+                        k.columns.clear();
+                    }
+                    k.columns.insert(bar, self.column.clone());
+                });
+            }
         }
     }
     fn look_height(&self) -> usize {
