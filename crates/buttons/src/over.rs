@@ -5,7 +5,7 @@
 //! and the pointer of both together, and through us those of all programs: when one hung, a click on another took seconds to get
 //! there. So that tie is undone at once, see `create`.
 use crate::{name_of, paint, skips, Kind, Look, HOST, OURS, SKIP_FILE};
-use smooth_platform::util;
+use smooth_platform::{one, util};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
@@ -163,6 +163,9 @@ fn work() {
 }
 
 unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
+    one::caught(0, || unsafe { note(event, h, object, child) });
+}
+unsafe fn note(event: u32, h: HWND, object: i32, child: i32) {
     if event == EVENT_OBJECT_REORDER {
         // Of the windows themselves, not of what is in one.
         if h == GetDesktopWindow() {
@@ -190,6 +193,9 @@ fn x_of(l: LPARAM) -> i32 {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    one::caught(m, || unsafe { patch(h, m, w, l) }).unwrap_or_default()
+}
+unsafe fn patch(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let me = id(h);
     match m {
         WM_MOUSEMOVE => push(Ev::Pointer(me, x_of(l))),
@@ -213,6 +219,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    one::caught(m, || unsafe { hub(h, m, w, l) }).unwrap_or_default()
+}
+unsafe fn hub(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         WM_CLOSE | WM_ENDSESSION => PostQuitMessage(0),
         // Sent to the windows at the top, which a program that has nothing to lay over does not have otherwise.
@@ -935,6 +944,10 @@ impl Drop for Mutex {
     }
 }
 
+/// Whether they are there in this process.
+pub fn here() -> bool {
+    unsafe { FindWindowW(&HSTRING::from(HOST), None) }.is_ok_and(|h| smooth_platform::wins::pid(h) == std::process::id())
+}
 /// Whether they are there, in whatever process.
 pub fn there() -> bool {
     unsafe { FindWindowW(&HSTRING::from(HOST), None) }.is_ok()

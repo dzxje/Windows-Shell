@@ -47,7 +47,16 @@ pub fn watch(pid: u32) {
         // Holds almost nothing in memory while it waits.
         let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
         let started = util::now();
-        WaitForSingleObject(p, INFINITE);
+        // The taskbar may leave while windows keep the process, and it is the taskbar that counts here.
+        if let Ok(m) = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name()) {
+            WaitForMultipleObjects(&[p, m], false, INFINITE);
+            // Let go at once: while anybody holds it, it looks as if there was a taskbar.
+            let _ = CloseHandle(m);
+            // One that breaks down gives the mutex back a moment before the process is gone.
+            WaitForSingleObject(p, 1500);
+        } else {
+            WaitForSingleObject(p, INFINITE);
+        }
         let mut code = 0;
         let _ = GetExitCodeProcess(p, &mut code);
         let _ = CloseHandle(p);
@@ -94,14 +103,18 @@ fn running() -> bool {
 /// Says that this process has the taskbar of its data folder, until it is dropped.
 pub struct Alone(HANDLE);
 impl Drop for Alone {
+    /// On the thread that made it, or the guard does not hear of it.
     fn drop(&mut self) {
-        let _ = unsafe { CloseHandle(self.0) };
+        unsafe {
+            let _ = ReleaseMutex(self.0);
+            let _ = CloseHandle(self.0);
+        }
     }
 }
 /// `None` when another instance uses this data folder.
 pub fn alone() -> Option<Alone> {
     unsafe {
-        let Ok(m) = CreateMutexW(None, false, &name()) else { return None };
+        let Ok(m) = CreateMutexW(None, true, &name()) else { return None };
         let there = GetLastError() == ERROR_ALREADY_EXISTS;
         // Not kept if it belongs to somebody else: it would outlive them.
         let m = Alone(m);

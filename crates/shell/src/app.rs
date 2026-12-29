@@ -1076,10 +1076,7 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
-            Ev::Call(Call::Leave) => {
-                self.all = false;
-                self.quit = true;
-            }
+            Ev::Call(Call::Leave) => self.quit_alone(),
             Ev::Call(Call::Buttons) => crate::round_buttons(),
             Ev::Call(Call::Show) => self.settings(),
             Ev::Told(t) => self.told(*t),
@@ -1520,7 +1517,8 @@ impl App {
                 st.update.stage = Stage::Ready;
                 self.dirty |= topic::UPDATE;
                 self.keep_timer();
-                self.quit();
+                // Windows that are open go on in the old copy until they are closed.
+                self.quit_alone();
             }
             Msg::Updated(Err(e)) => {
                 // Nobody asked for one that came by itself. It is tried again after the next look.
@@ -2870,7 +2868,14 @@ impl App {
     pub fn quit(&mut self) {
         self.quit = true;
     }
+    /// Only the taskbar; windows and round buttons go on.
+    pub fn quit_alone(&mut self) {
+        self.all = false;
+        self.quit = true;
+    }
     fn leave(&mut self) {
+        // From here on nobody takes this for a running taskbar and asks it for something.
+        win::destroy(self.host);
         self.screen_time();
         self.save();
         audio::stop_listening();
@@ -2901,19 +2906,23 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
     enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
 }
 
+struct Host(isize);
+impl Drop for Host {
+    fn drop(&mut self) {
+        win::destroy(self.0);
+    }
+}
+
 /// Start the interface and stay in it until the end. `true` if the rest of the program is to end as well.
 pub fn start(run: Run) -> Result<bool> {
     // Has to live as long as the thread.
     let _thread = Thread::new()?;
     util::stay_quick();
     let mut app = App::new(run)?;
+    // Also when it breaks down.
+    let _host = Host(app.host);
     app.main_loop();
-    let host = app.host;
-    let all = app.all;
-    drop(app);
-    // From here on nobody takes this for a running taskbar.
-    win::destroy(host);
-    Ok(all)
+    Ok(app.all)
 }
 
 fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {

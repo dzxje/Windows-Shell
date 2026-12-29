@@ -410,6 +410,9 @@ unsafe fn lend_tasks(h: HWND) -> isize {
 const RAISE: usize = 1;
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    crate::one::caught(m, || unsafe { answer(h, m, w, l) }).unwrap_or_default()
+}
+unsafe fn answer(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match m {
             WM_COPYDATA => {

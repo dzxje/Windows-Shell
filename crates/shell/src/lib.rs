@@ -56,9 +56,9 @@ fn round_buttons() {
 }
 
 /// Ends them, wherever they run. There is one set of them for the whole desktop, so a copy with a folder of its own, for a test
-/// or beside the installed one, leaves them alone.
+/// or beside the installed one, ends only its own.
 fn quit_buttons() {
-    if util::var("HOME").is_none() && util::var("TEST").is_none() {
+    if over::here() || util::var("HOME").is_none() && util::var("TEST").is_none() {
         over::quit();
     }
 }
@@ -171,16 +171,14 @@ fn run(trial: bool) {
         Ok(Ok(Ok(all))) => {
             drop(alone);
             if all {
-                one::close_all();
-                if !trial {
-                    quit_buttons();
-                }
+                one::close_all(quit_buttons);
             }
         }
         Ok(Ok(Err(e))) => {
             taskbar::give_back(PATIENCE);
             drop(alone);
             install::failed(&e);
+            one::close_all(quit_buttons);
             code = 1;
         }
         // It broke down.
@@ -194,9 +192,9 @@ fn run(trial: bool) {
             // The guard starts a new one when this process ends, but windows may still be busy here.
             if !one::windows_of(std::process::id()).is_empty() {
                 code = 0;
+                quit_buttons();
                 // As the guard does: not in circles.
                 if !trial && since.elapsed() > Duration::from_secs(60) {
-                    quit_buttons();
                     if let Ok(exe) = std::env::current_exe() {
                         let _ = std::process::Command::new(exe).spawn();
                     }

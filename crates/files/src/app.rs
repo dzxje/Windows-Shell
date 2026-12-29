@@ -412,6 +412,7 @@ pub fn run(start: Place, select: Option<String>) -> Result<()> {
     win::set_dark(window, look.dark);
     let st = State::new(start, config, look);
     let app = Rc::new(RefCell::new(App::new(window, st)?));
+    let _ending = Ending(window);
     let saved = std::fs::read_to_string(look::data_dir().join("window.txt")).ok().and_then(|t| Placement::parse(&t));
     win::show(window, saved);
     {
@@ -454,12 +455,24 @@ pub fn run(start: Place, select: Option<String>) -> Result<()> {
             a.flush();
         }
     }
-    // Let go of everything while the apartment and the queue are still there.
-    win::set_pump(|| {});
-    // Still there only if the program broke down.
-    win::destroy(window);
-    if let Some(w) = app.borrow_mut().watcher.take() {
-        nav::let_go(w);
-    }
     Ok(())
+}
+
+/// Lets go of everything while the apartment and the queue are still there, also when the program broke down.
+struct Ending(isize);
+impl Drop for Ending {
+    fn drop(&mut self) {
+        win::set_pump(|| {});
+        // Closed in the usual way both have been done already.
+        dnd::revoke(self.0);
+        win::destroy(self.0);
+    }
+}
+impl Drop for App {
+    /// Not here: it waits for its thread, which may be waiting for a slow disk.
+    fn drop(&mut self) {
+        if let Some(w) = self.watcher.take() {
+            nav::let_go(w);
+        }
+    }
 }

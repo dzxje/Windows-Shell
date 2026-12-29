@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -271,6 +272,9 @@ pub fn alone(time: Option<Duration>) -> bool {
 /// Opens a window in this process. `args` begin with the flag of a [`Kind`]; nothing else is done for anybody.
 pub fn open(args: Vec<String>, dir: PathBuf) -> bool {
     let (Some(kind), Some(open)) = (args.first().and_then(|a| Kind::of(a)), OPENER.get()) else { return false };
+    if ENDING.load(Relaxed) {
+        return false;
+    }
     aside(kind.flag().trim_start_matches('-'), move || open(kind, &args[1..], &dir))
 }
 
@@ -295,10 +299,24 @@ pub fn windows_of(pid: u32) -> Vec<isize> {
     }
     out
 }
-/// Asks the windows here to close. One that is busy may stay.
-pub fn close_all() {
-    for h in windows_of(std::process::id()) {
-        let _ = unsafe { PostMessageW(Some(util::hwnd(h)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+/// The process is to end: nothing new is opened in it.
+static ENDING: AtomicBool = AtomicBool::new(false);
+/// Asks the windows here to close, also one that is only just coming, and returns when the last is gone. One that is busy stays
+/// until it is closed by hand. `also` is done with every look, for what has no window of its own to close.
+pub fn close_all(also: impl Fn()) {
+    ENDING.store(true, Relaxed);
+    let mut asked = vec![];
+    loop {
+        also();
+        for h in windows_of(std::process::id()) {
+            if !asked.contains(&h) {
+                asked.push(h);
+                let _ = unsafe { PostMessageW(Some(util::hwnd(h)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+            }
+        }
+        if alone(Some(Duration::from_millis(300))) {
+            return;
+        }
     }
 }
 /// Whether a window belongs to the taskbar itself rather than to one of the other threads of this process.

@@ -225,6 +225,14 @@ impl Program for App {
     }
 }
 
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(a) = &self.audio {
+            let _ = a.send(audio::Cmd::End);
+        }
+    }
+}
+
 impl App {
     fn order(&self, o: Order) {
         let _ = self.orders.send(o);
@@ -239,7 +247,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// Starts the sound thread of the shell for the sound page. It cannot be ended again, so there is only ever one.
+    /// Starts the sound thread of the shell for the sound page. There is only ever one.
     fn listen(&mut self) {
         if self.st.page == Page::Sound && self.audio.is_none() {
             // It says nothing on a computer without an output.
