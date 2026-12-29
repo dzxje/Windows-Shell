@@ -207,8 +207,8 @@ fn frame_width(h: HWND) -> i32 {
     }
 }
 
-fn on_maximize(x: f32, y: f32) -> bool {
-    chrome::maximize_button().contains(x, y)
+fn on_maximize(h: HWND, x: f32, y: f32) -> bool {
+    chrome::maximize_button(size(h).0).contains(x, y)
 }
 
 /// Whether the pointer is still on this window. Going between the green button, which is part of the frame, and its
@@ -249,9 +249,6 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                     return r;
                 }
                 let (x, y) = screen();
-                if on_maximize(x, y) {
-                    return LRESULT(HTMAXBUTTON as isize);
-                }
                 let (edge, k) = (frame_width(h) as f32, scale(h));
                 if y * k < edge && !IsZoomed(h).as_bool() {
                     let corner = if x * k < edge {
@@ -262,6 +259,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                         HTTOP
                     };
                     return LRESULT(corner as isize);
+                }
+                if on_maximize(h, x, y) {
+                    return LRESULT(HTMAXBUTTON as isize);
                 }
                 return LRESULT(if y < chrome::BAR && !covers(x, y) { HTCAPTION } else { HTCLIENT } as isize);
             }

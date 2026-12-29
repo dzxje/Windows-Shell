@@ -2,7 +2,7 @@
 
 `tasks.exe`, "Tác vụ". Three pages: **processes** (by app, in the background, of Windows), **performance** (processor, memory,
 disks, network, the last 60 seconds) and **startup apps**. Vietnamese or English. It runs without administrator rights and says
-where those would be needed. Close, minimise and zoom are three round buttons at the left of the title bar, as on a Mac.
+where those would be needed. Minimise, zoom and close are three round buttons at the right of the title bar, coloured as on a Mac.
 
 - Ending a single ordinary process happens at once; a group, a process of Windows or one that Windows cannot run without is asked
   about first.

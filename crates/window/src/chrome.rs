@@ -11,8 +11,8 @@ const NAV_COMPACT: f32 = 64.0;
 const COMPACT_BELOW: f32 = 860.0;
 
 /// The click area of the green button, which Windows treats as its maximise button.
-pub fn maximize_button() -> Rect {
-    lights::hit_rect(Light::Zoom, BAR / 2.0)
+pub fn maximize_button(w: f32) -> Rect {
+    lights::hit_rect(Light::Zoom, w, BAR / 2.0)
 }
 
 /// How wide the navigation column is in a window of this width, and whether it shows icons only.
@@ -30,23 +30,23 @@ pub fn background<M: Model>(ui: &mut Ui<M>) {
     }
 }
 
-/// The three buttons at the left and the name of the program in the middle. `acts` are minimise, maximise and close.
+/// The three buttons at the right and the name of the program in the middle. `acts` are minimise, maximise and close.
 pub fn title_bar<M: Model>(ui: &mut Ui<M>, bar: Rect, title: &str, maximized: bool, active: bool, acts: [M::Act; 3]) {
     let [minimize, maximize, shut] = acts;
-    let name = bar.inset(lights::END + 8.0, 0.0);
+    let name = bar.inset(lights::WIDTH + 8.0, 0.0);
     ui.text(title, name, 12.5, 500, ui.pal.dim, Align::Center);
 
     let cy = bar.cy();
     let close_name = ui.t("Đóng", "Close");
     let min_name = ui.t("Thu nhỏ", "Minimize");
     let max_name = if maximized { ui.t("Khôi phục", "Restore") } else { ui.t("Phóng to", "Maximize") };
-    let three = [(Light::Close, shut, close_name), (Light::Minimise, minimize, min_name), (Light::Zoom, maximize, max_name)];
+    let three = [(Light::Minimise, minimize, min_name), (Light::Zoom, maximize, max_name), (Light::Close, shut, close_name)];
     let over = three.iter().any(|(_, act, _)| ui.hovers(act));
     let down = three.iter().find(|(_, act, _)| ui.hovers(act) && ui.st.down() == Some(act)).map(|t| t.0);
     let look = lights::Look { over, active, contrast: ui.st.look().contrast, down, maximized, grey: lights::grey(&ui.pal), text: ui.pal.text };
     lights::draw(ui.p, cy, &look);
     for (light, act, name) in three {
-        ui.spot(lights::hit_rect(light, cy), 6.0, act, name);
+        ui.spot(lights::hit_rect(light, bar.right(), cy), 6.0, act, name);
     }
 }
 
@@ -155,7 +155,7 @@ pub fn focus_ring<M: Model>(ui: &Ui<M>, focus: Option<&M::Act>) {
         // Search from the end so a foreground control wins over a same-act backdrop spot.
         if let Some(spot) = ui.spots.iter().rev().find(|s| &s.act == act) {
             // The buttons of the title bar are round, though what takes their clicks is not.
-            let (r, radius) = lights::ring_of(spot.r).map_or((spot.r, spot.radius), |r| (r, r.w / 2.0));
+            let (r, radius) = lights::ring_of(spot.r, ui.p.area().right()).map_or((spot.r, spot.radius), |r| (r, r.w / 2.0));
             ui.p.stroke(r.inset(-2.0, -2.0), radius + 2.0, 2.0, ui.pal.accent);
         }
     }

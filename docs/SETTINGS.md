@@ -2,7 +2,7 @@
 
 `settings.exe`, "Cài đặt", is one window for what Windows Shell can change, and the way into the Settings of Windows for
 the rest. Vietnamese unless switched to English. No administrator, no network, no telemetry. Close, minimise and zoom are three
-round buttons at the left; the rows of a section share one box.
+round buttons at the right; the rows of a section share one box.
 
 ## Rules
 
