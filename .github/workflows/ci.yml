@@ -77,8 +77,12 @@ jobs:
           $classes = 'Software\Classes'
           $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
           function Run($exe, [string[]]$options, [int]$expect = 0) {
-            $p = Start-Process -FilePath $exe -ArgumentList $options -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\out.txt"
-            Get-Content "$env:RUNNER_TEMP\out.txt" | Write-Host
+            # -Wait would also wait for what the program started, and that keeps the file open.
+            $out = "$env:RUNNER_TEMP\$([guid]::NewGuid()).txt"
+            $p = Start-Process -FilePath $exe -ArgumentList $options -PassThru -RedirectStandardOutput $out
+            $null = $p.Handle
+            if (-not $p.WaitForExit(60000)) { throw "$exe $options does not end" }
+            Get-Content $out | Write-Host
             if ($p.ExitCode -ne $expect) { throw "$exe $options ended with $($p.ExitCode), not $expect" }
           }
           # Everything below the three classes that may be touched, as text.

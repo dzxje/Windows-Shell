@@ -149,6 +149,22 @@ fn register(dir: &Path, list: &Installed) -> Result<(), String> {
 }
 
 pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
+    let dir = folder()?;
+    let runs = || running::within(&dir).iter().any(|p| p.name() == BUTTONS);
+    let had_buttons = runs();
+    let mut done = put(o, vi);
+    // Whatever became of the rest: they were on, and are to be on.
+    if had_buttons && !runs() {
+        if let Err(e) = Command::new(dir.join(BUTTONS)).current_dir(std::env::temp_dir()).spawn() {
+            if let Ok(d) = &mut done {
+                d.text += &format!("\n\n{}", at(&dir.join(BUTTONS), e));
+            }
+        }
+    }
+    done
+}
+
+fn put(o: &Options, vi: bool) -> Result<Done, String> {
     let w = Words(vi);
     let dir = folder()?;
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -166,7 +182,6 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
 
     let names: Vec<String> = payload.iter().map(|p| p.exe.to_string()).collect();
     let was_running = running::within(&dir).iter().any(|p| p.name() == SHELL) && names.iter().any(|n| n == SHELL);
-    let had_buttons = running::within(&dir).iter().any(|p| p.name() == BUTTONS) && names.iter().any(|n| n == BUTTONS);
     // Those that will not close keep running from the renamed file.
     running::close(&dir, &names);
 
@@ -244,11 +259,6 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
     if other.is_none() && (was_running || (!o.quiet && !in_place && names.iter().any(|n| n == SHELL))) {
         if let Err(e) = Command::new(&shell).current_dir(&dir).spawn() {
             notes.push(at(&shell, e));
-        }
-    }
-    if had_buttons {
-        if let Err(e) = Command::new(dir.join(BUTTONS)).current_dir(std::env::temp_dir()).spawn() {
-            notes.push(at(&dir.join(BUTTONS), e));
         }
     }
     let mut text = w.say(&format!("Đã cài Windows Shell vào {}.", dir.display()), &format!("Windows Shell is installed in {}.", dir.display()));
