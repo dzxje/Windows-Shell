@@ -137,7 +137,7 @@ impl Program for App {
             // Comes before the release of every click, so only the drag ends here.
             Ev::Lost => self.drag = None,
             Ev::Wheel(n) if !self.st.ask => self.scroll_to(self.st.scroll - n * NOTCH),
-            Ev::Wheel(_) => {}
+            Ev::Wheel(_) | Ev::Right(..) => {}
             Ev::Key(k, ctrl, shift) => self.key(k, ctrl, shift),
             Ev::Char(c) => self.char(c),
             Ev::Tick => {}

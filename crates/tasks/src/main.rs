@@ -2,6 +2,7 @@
 //! A task manager: processes, what the computer is busy with, and what starts with Windows.
 mod app;
 mod demo;
+mod lines;
 mod render;
 mod state;
 mod sys;
@@ -15,7 +16,7 @@ use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 
 const HELP: &str = "tasks [option]
   (nothing)                          open the window
-  --page processes|performance|startup
+  --page processes|performance|history|startup|users|details|services
   --render <page> out.png [light] [vi|en] [scale=2] [size=980x680]
   --version";
 

@@ -1,7 +1,10 @@
 //! Window chrome: background, title bar, navigation column, active page, toast and confirmation modal.
-use crate::state::{Act, Ask, Page};
+use super::over;
+use crate::lines;
+use crate::state::{Act, Ask, Page, Todo};
 use crate::ui::Ui;
 use smooth_shapes::Rect;
+use tasks_core::model::{Priority, Verb};
 use tasks_core::text::Lang;
 use window::chrome::{self, nav_entry, nav_footer, Question};
 
@@ -20,6 +23,7 @@ pub fn draw(ui: &mut Ui) {
         Page::Processes => super::processes::draw(ui, head, page),
         Page::Performance => super::performance::draw(ui, head, page),
         Page::Startup => super::startup::draw(ui, head, page),
+        Page::Details | Page::Services | Page::Users | Page::Past => super::table::draw(ui, head, page),
     }
 
     if let Some(note) = st.note.as_deref() {
@@ -28,6 +32,12 @@ pub fn draw(ui: &mut Ui) {
     if let Some(ask) = st.ask.as_ref() {
         draw_ask(ui, ask);
     }
+    if let Some(m) = st.menu.as_ref() {
+        over::menu(ui, m);
+    }
+    if let Some(b) = st.run.as_ref() {
+        over::run(ui, b);
+    }
     chrome::focus_ring(ui, st.focus.as_ref());
 }
 
@@ -35,7 +45,11 @@ fn nav_column(ui: &mut Ui, mut nav: Rect, compact: bool) {
     let items = [
         (Page::Processes, '\u{E9D9}', ui.t("Tiến trình", "Processes")),
         (Page::Performance, '\u{E9D2}', ui.t("Hiệu năng", "Performance")),
+        (Page::Past, '\u{E81C}', ui.t("Lịch sử ứng dụng", "App history")),
         (Page::Startup, '\u{E7B5}', ui.t("Khởi động", "Startup apps")),
+        (Page::Users, '\u{E716}', ui.t("Người dùng", "Users")),
+        (Page::Details, '\u{E8FD}', ui.t("Chi tiết", "Details")),
+        (Page::Services, '\u{E713}', ui.t("Dịch vụ", "Services")),
     ];
     for (i, (page, icon, label)) in items.into_iter().enumerate() {
         if i > 0 {
@@ -58,19 +72,58 @@ fn nav_column(ui: &mut Ui, mut nav: Rect, compact: bool) {
 }
 
 fn draw_ask(ui: &mut Ui, ask: &Ask) {
-    let head = format!("{} {}?", ui.t("Kết thúc", "End"), ask.title);
-    let several = match ui.st.lang {
-        Lang::Vi => format!("{} tiến trình sẽ kết thúc cùng lúc. Những gì chưa lưu trong đó sẽ mất.", ask.ids.len()),
-        Lang::En => format!("{} processes end at once. What is not saved in them is lost.", ask.ids.len()),
+    let vi = ui.st.lang == Lang::Vi;
+    let n = ask.ids.len();
+    let danger = !matches!(ask.todo, Todo::Service(..));
+    let (head, body, yes) = match &ask.todo {
+        Todo::End | Todo::Tree => {
+            let head = match (ask.todo == Todo::Tree, vi) {
+                (false, true) => format!("Kết thúc {}?", ask.title),
+                (false, false) => format!("End {}?", ask.title),
+                (true, true) => format!("Kết thúc cả cây {}?", ask.title),
+                (true, false) => format!("End the tree of {}?", ask.title),
+            };
+            let body = if ask.critical {
+                ui.t("Windows cần tiến trình này. Máy sẽ dừng ngay lập tức và bạn mất những gì chưa lưu.", "Windows needs this process. The computer stops at once and you lose what was not saved.")
+                    .to_string()
+            } else if ask.system {
+                ui.t("Có tiến trình thuộc về Windows. Kết thúc nó có thể làm một phần của Windows ngừng chạy.", "This belongs to Windows. Ending it can stop a part of Windows.").to_string()
+            } else if vi {
+                if n == 1 {
+                    "Tiến trình này sẽ kết thúc. Những gì chưa lưu trong đó sẽ mất.".into()
+                } else {
+                    format!("{n} tiến trình sẽ kết thúc cùng lúc. Những gì chưa lưu trong đó sẽ mất.")
+                }
+            } else {
+                if n == 1 {
+                    "This process ends. What is not saved in it is lost.".into()
+                } else {
+                    format!("{n} processes end at once. What is not saved in them is lost.")
+                }
+            };
+            (head, body, ui.t("Kết thúc", "End"))
+        }
+        Todo::Priority(p) => {
+            let word = lines::priority(ui.st, *p).to_lowercase();
+            let head = if vi { format!("Đổi mức ưu tiên thành {word}?") } else { format!("Change the priority to {word}?") };
+            let body = if *p == Priority::Realtime {
+                ui.t("Tiến trình này sẽ chạy trước cả Windows. Chuột và bàn phím có thể đứng cho tới khi nó xong.", "It will run before Windows itself. Mouse and keyboard may stop until it is done.")
+            } else {
+                ui.t("Tiến trình này thuộc về Windows. Đổi mức ưu tiên có thể làm máy chạy không ổn định.", "This process belongs to Windows. Another priority can make the computer unsteady.")
+            };
+            (head, format!("{}. {body}", ask.title), ui.t("Đổi", "Change"))
+        }
+        Todo::Service(verb, ..) => {
+            let head = match (verb, vi) {
+                (Verb::Restart, true) => format!("Chạy lại {}?", ask.title),
+                (Verb::Restart, false) => format!("Restart {}?", ask.title),
+                (_, true) => format!("Dừng {}?", ask.title),
+                (_, false) => format!("Stop {}?", ask.title),
+            };
+            let body = ui.t("Những chương trình đang dùng dịch vụ này có thể ngừng hoạt động cho tới khi nó chạy lại.", "Programs that use this service may stop working until it runs again.");
+            (head, body.to_string(), if *verb == Verb::Restart { ui.t("Chạy lại", "Restart") } else { ui.t("Dừng", "Stop") })
+        }
     };
-    let body = if ask.critical {
-        ui.t("Windows cần tiến trình này. Máy sẽ dừng ngay lập tức và bạn mất những gì chưa lưu.", "Windows needs this process. The computer stops at once and you lose what was not saved.")
-    } else if ask.system {
-        ui.t("Tiến trình này thuộc về Windows. Kết thúc nó có thể làm một phần của Windows ngừng chạy.", "This process belongs to Windows. Ending it can stop a part of Windows.")
-    } else {
-        &several
-    };
-    let yes = ui.t("Kết thúc", "End");
     let no = ui.t("Hủy", "Cancel");
-    chrome::question(ui, Question { head: &head, body, yes: (yes, Act::Confirm), no: (no, Act::Cancel), stay: Act::Stay, danger: true, width: 420.0 });
+    chrome::question(ui, Question { head: &head, body: &body, yes: (yes, Act::Confirm), no: (no, Act::Cancel), stay: Act::Stay, danger, width: 440.0 });
 }

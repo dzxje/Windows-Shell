@@ -1,11 +1,13 @@
 //! Running processes, their resource use, and what kind each one is.
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tasks_core::model::{Id, Kind, Proc};
+use tasks_core::model::{Id, Kind, Priority, Proc};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Security::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::SystemInformation::*;
@@ -15,9 +17,11 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[link(name = "ntdll")]
 extern "system" {
     fn NtQuerySystemInformation(class: i32, info: *mut c_void, len: u32, needed: *mut u32) -> i32;
+    fn NtQueryInformationProcess(process: HANDLE, class: i32, info: *mut c_void, len: u32, needed: *mut u32) -> i32;
 }
 
 const SYSTEM_PROCESS_INFORMATION: i32 = 5;
+const PROCESS_COMMAND_LINE_INFORMATION: i32 = 60;
 const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
 const MIN_INTERVAL: Duration = Duration::from_millis(200);
 const MAX_VERSION_READS: usize = 40;
@@ -76,6 +80,25 @@ const _: () = {
     assert!(std::mem::offset_of!(SystemProcessInfo, WorkingSetSize) == 144);
 };
 
+/// One of these for every thread follows a process.
+#[repr(C)]
+#[allow(dead_code, non_snake_case)]
+struct SystemThreadInfo {
+    Times: [i64; 3],
+    WaitTime: u32,
+    StartAddress: usize,
+    ClientId: [usize; 2],
+    Priority: i32,
+    BasePriority: i32,
+    ContextSwitches: u32,
+    ThreadState: u32,
+    WaitReason: u32,
+}
+const _: () = assert!(size_of::<SystemThreadInfo>() == 80 && size_of::<SystemProcessInfo>() == 256);
+/// `ThreadState` and `WaitReason` of one that was put to sleep.
+const WAITING: u32 = 5;
+const SUSPENDED: u32 = 5;
+
 struct Handle(HANDLE);
 
 impl Drop for Handle {
@@ -96,10 +119,15 @@ struct PrevRate {
     disk: u64,
 }
 
+/// The user and the command line, as far as Windows tells.
+type Details = (Option<Arc<str>>, Option<Arc<str>>);
+
 struct Meta {
     path: String,
     critical: bool,
     can_open: bool,
+    /// Whose it is and how it was started, once they were asked for.
+    details: Option<Details>,
 }
 
 struct RawProc {
@@ -110,11 +138,15 @@ struct RawProc {
     cpu_time: u64,
     io_bytes: u64,
     memory: u64,
+    threads: u32,
+    suspended: bool,
+    base: i32,
 }
 
 struct EnumCtx<'a> {
     frame_pids: &'a HashSet<u32>,
     app_pids: HashSet<u32>,
+    hung_pids: HashSet<u32>,
 }
 
 pub struct Sampler {
@@ -123,6 +155,8 @@ pub struct Sampler {
     prev: HashMap<Id, PrevRate>,
     meta: HashMap<Id, Meta>,
     titles: HashMap<String, Option<String>>,
+    /// Names by the numbers Windows has for accounts.
+    users: HashMap<Vec<u8>, Option<Arc<str>>>,
     last_at: Option<Instant>,
     cpus: u32,
     session: Option<u32>,
@@ -143,6 +177,7 @@ impl Sampler {
             prev: HashMap::new(),
             meta: HashMap::new(),
             titles: HashMap::new(),
+            users: HashMap::new(),
             last_at: None,
             cpus: processor_count(),
             session: current_session(),
@@ -150,7 +185,8 @@ impl Sampler {
         }
     }
 
-    pub fn sample(&mut self) -> Vec<Proc> {
+    /// With `details` also whose they are and how they were started.
+    pub fn sample(&mut self, details: bool) -> Vec<Proc> {
         let Some(total_bytes) = self.query_processes() else { return Vec::new() };
         let now = Instant::now();
         let (elapsed, advance) = match self.last_at {
@@ -166,7 +202,7 @@ impl Sampler {
         };
 
         let (raw, frame_pids) = parse_processes(&self.buf, total_bytes);
-        let app_pids = visible_window_pids(&frame_pids);
+        let (app_pids, hung_pids) = visible_window_pids(&frame_pids);
 
         let mut next_prev = HashMap::with_capacity(raw.len());
         let mut next_meta = HashMap::with_capacity(raw.len());
@@ -195,8 +231,8 @@ impl Sampler {
                 (0.0, 0)
             };
 
-            let (meta, efficient) = if r.id.pid == 4 {
-                (Meta { path: String::new(), critical: true, can_open: false }, false)
+            let (mut meta, efficient) = if r.id.pid == 4 {
+                (Meta { path: String::new(), critical: true, can_open: false, details: None }, false)
             } else {
                 let in_session = self.session == Some(r.session);
                 if let Some(m) = self.meta.remove(&r.id) {
@@ -206,11 +242,16 @@ impl Sampler {
                     let path = read_path(h.0, &mut self.path_buf);
                     let critical = is_critical(h.0);
                     let efficient = in_session && is_efficient(h.0);
-                    (Meta { path, critical, can_open: true }, efficient)
+                    (Meta { path, critical, can_open: true, details: None }, efficient)
                 } else {
-                    (Meta { path: String::new(), critical: false, can_open: false }, false)
+                    (Meta { path: String::new(), critical: false, can_open: false, details: None }, false)
                 }
             };
+
+            if details && meta.can_open && meta.details.is_none() {
+                meta.details = open_limited(r.id.pid).map(|h| (self.user_of(h.0), command_line(h.0)));
+            }
+            let (user, command) = meta.details.clone().filter(|_| details).unwrap_or_default();
 
             let name = if r.id.pid == 4 {
                 "System".to_string()
@@ -245,7 +286,30 @@ impl Sampler {
                 Kind::Background
             };
 
-            out.push(Proc { id: r.id, parent: r.parent, name, title, path: meta.path.clone(), kind, cpu, memory: r.memory, disk, critical: meta.critical, efficient });
+            out.push(Proc {
+                id: r.id,
+                parent: r.parent,
+                name,
+                title,
+                path: meta.path.clone(),
+                kind,
+                cpu,
+                memory: r.memory,
+                disk,
+                critical: meta.critical,
+                efficient,
+                gpu: 0.0,
+                gpu_memory: 0,
+                threads: r.threads,
+                session: r.session,
+                suspended: r.suspended,
+                hung: hung_pids.contains(&r.id.pid),
+                priority: Priority::of_base(r.base),
+                time: r.cpu_time,
+                io: r.io_bytes,
+                user,
+                command,
+            });
             next_meta.insert(r.id, meta);
         }
 
@@ -255,6 +319,19 @@ impl Sampler {
             self.last_at = Some(now);
         }
         out
+    }
+
+    fn user_of(&mut self, process: HANDLE) -> Option<Arc<str>> {
+        let mut raw = HANDLE::default();
+        unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut raw) }.ok()?;
+        let token = Handle(raw);
+        // Room for the pointer and the longest number there is.
+        let mut buf = [0u64; 16];
+        let mut len = 0u32;
+        unsafe { GetTokenInformation(token.0, TokenUser, Some(buf.as_mut_ptr().cast()), size_of_val(&buf) as u32, &mut len) }.ok()?;
+        let sid = unsafe { (*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid };
+        let key = unsafe { std::slice::from_raw_parts(sid.0.cast::<u8>(), GetLengthSid(sid) as usize) }.to_vec();
+        self.users.entry(key).or_insert_with(|| account(sid)).clone()
     }
 
     fn query_processes(&mut self) -> Option<usize> {
@@ -328,6 +405,9 @@ fn parse_processes(buf: &[u64], total: usize) -> (Vec<RawProc>, HashSet<u32>) {
                 cpu_time,
                 io_bytes,
                 memory: info.WorkingSetPrivateSize.max(0) as u64,
+                threads: info.NumberOfThreads,
+                suspended: asleep(bytes, offset + entry_size, info.NumberOfThreads as usize, total),
+                base: info.BasePriority,
             });
         }
         if info.NextEntryOffset == 0 {
@@ -341,6 +421,39 @@ fn parse_processes(buf: &[u64], total: usize) -> (Vec<RawProc>, HashSet<u32>) {
     }
 
     (out, frame_pids)
+}
+
+/// Whether there are threads and all of them were put to sleep.
+fn asleep(bytes: &[u8], at: usize, n: usize, total: usize) -> bool {
+    let size = size_of::<SystemThreadInfo>();
+    if n == 0 || n.checked_mul(size).and_then(|all| all.checked_add(at)).is_none_or(|end| end > total) {
+        return false;
+    }
+    // The buffer is made of words and every size in it is one of whole words, so the place is a good one.
+    let threads = unsafe { std::slice::from_raw_parts(bytes.as_ptr().add(at).cast::<SystemThreadInfo>(), n) };
+    threads.iter().all(|t| t.ThreadState == WAITING && t.WaitReason == SUSPENDED)
+}
+
+fn account(sid: PSID) -> Option<Arc<str>> {
+    let (mut name, mut domain) = ([0u16; 257], [0u16; 257]);
+    let (mut n, mut d, mut kind) = (name.len() as u32, domain.len() as u32, SID_NAME_USE::default());
+    unsafe { LookupAccountSidW(None, sid, Some(PWSTR(name.as_mut_ptr())), &mut n, Some(PWSTR(domain.as_mut_ptr())), &mut d, &mut kind) }.ok()?;
+    Some(String::from_utf16_lossy(&name[..n as usize]).into())
+}
+
+fn command_line(process: HANDLE) -> Option<Arc<str>> {
+    let mut needed = 0u32;
+    unsafe { NtQueryInformationProcess(process, PROCESS_COMMAND_LINE_INFORMATION, std::ptr::null_mut(), 0, &mut needed) };
+    if needed == 0 || needed as usize > 256 * 1024 {
+        return None;
+    }
+    let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
+    let bytes = buf.len() * 8;
+    if unsafe { NtQueryInformationProcess(process, PROCESS_COMMAND_LINE_INFORMATION, buf.as_mut_ptr().cast(), bytes as u32, &mut needed) } < 0 {
+        return None;
+    }
+    let s = read_unicode_string(unsafe { &*buf.as_ptr().cast::<UnicodeString>() }, buf.as_ptr().cast(), bytes);
+    (!s.trim().is_empty()).then(|| s.trim().into())
 }
 
 fn read_unicode_string(us: &UnicodeString, base: *const u8, total: usize) -> String {
@@ -435,7 +548,8 @@ fn strip_exe(name: &str) -> String {
     }
 }
 
-fn visible_window_pids(frame_pids: &HashSet<u32>) -> HashSet<u32> {
+/// The processes with a window that can be seen, and those of them that do not answer.
+fn visible_window_pids(frame_pids: &HashSet<u32>) -> (HashSet<u32>, HashSet<u32>) {
     unsafe extern "system" fn visit(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
             if !IsWindowVisible(h).as_bool() {
@@ -469,16 +583,19 @@ fn visible_window_pids(frame_pids: &HashSet<u32>) -> HashSet<u32> {
             }
             if pid != 0 {
                 ctx.app_pids.insert(pid);
+                if IsHungAppWindow(h).as_bool() {
+                    ctx.hung_pids.insert(pid);
+                }
             }
             true.into()
         }
     }
 
-    let mut ctx = EnumCtx { frame_pids, app_pids: HashSet::new() };
+    let mut ctx = EnumCtx { frame_pids, app_pids: HashSet::new(), hung_pids: HashSet::new() };
     unsafe {
         let _ = EnumWindows(Some(visit), LPARAM(&mut ctx as *mut EnumCtx<'_> as isize));
     }
-    ctx.app_pids
+    (ctx.app_pids, ctx.hung_pids)
 }
 
 fn processor_count() -> u32 {
@@ -526,16 +643,18 @@ mod tests {
     fn finds_this_process_and_what_it_does() {
         let mut s = Sampler::new();
         let me = |all: &[Proc]| all.iter().find(|p| p.id.pid == std::process::id()).cloned().unwrap();
-        let first = me(&s.sample());
+        let first = me(&s.sample(false));
         assert_eq!((first.cpu, first.disk), (0.0, 0));
         let since = Instant::now();
         let mut n = 0u64;
         while since.elapsed() < Duration::from_millis(400) {
             n = std::hint::black_box(n + 1);
         }
-        let all = s.sample();
+        let all = s.sample(true);
         let second = me(&all);
         assert_eq!(first.id, second.id);
+        assert!((first.user, first.command) == (None, None) && second.user.is_some_and(|u| !u.is_empty()) && second.command.is_some());
+        assert!(second.threads > 0 && !second.suspended && !second.hung && second.time > first.time);
         assert!(second.cpu > 0.0 && second.cpu <= 100.0);
         assert!(second.memory > 0 && second.path.ends_with(".exe") && !second.critical);
         assert!(all.iter().all(|p| p.id.pid != 0));

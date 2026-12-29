@@ -1,8 +1,10 @@
 //! Deterministic sample state for screenshots and layout tests.
 use crate::look::Look;
-use crate::state::{self, Page, State, PAST};
+use crate::state::{self, Act, Ask, Item, Menu, Metric, Page, RowKey, RunBox, State, Todo, PAST};
+use crate::views::table;
 use tasks_core::list::Role;
-use tasks_core::model::{Disk, Id, Kind, Net, Proc, Reading, Source, Startup};
+use tasks_core::model::{Disk, Gpu, Id, Kind, Net, Priority, Proc, Reading, Run, Service, Session, Source, Startup, Verb};
+use tasks_core::past::Past;
 use tasks_core::text::Lang;
 
 const MB: u64 = 1024 * 1024;
@@ -30,6 +32,9 @@ fn proc(pid: u32, parent: u32, name: &str, title: String, path: &str, kind: Kind
         disk: disk_kb * 1024,
         critical: false,
         efficient: false,
+        threads: 4 + pid % 23,
+        session: if kind == Kind::Windows { 0 } else { 1 },
+        ..Proc::default()
     }
 }
 
@@ -49,6 +54,7 @@ fn reading_at(step: usize, lang: Lang, proc_count: u32) -> Reading {
     let read = ((2.4 + 2.2 * (x * 0.9 + 0.3).sin().abs() + 1.5 * (x * 2.7).cos().abs()) * MB as f32) as u64;
     let write = ((0.9 + 1.1 * (x * 1.3 + 1.2).sin().abs() + 0.6 * (x * 3.4).sin().abs()) * MB as f32) as u64;
     let down = ((380.0 + 720.0 * (x * 0.8).sin().abs() + 410.0 * (x * 2.1 + 0.5).cos().abs()) * 1024.0) as u64;
+    let gpu = (24.0 + 13.0 * (x * 0.7 + 0.6).sin() + 7.0 * (x * 2.2).cos()).clamp(2.0, 95.0);
     let up = ((95.0 + 190.0 * (x * 1.1 + 0.9).sin().abs() + 85.0 * (x * 2.8).cos().abs()) * 1024.0) as u64;
 
     Reading {
@@ -66,6 +72,14 @@ fn reading_at(step: usize, lang: Lang, proc_count: u32) -> Reading {
         uptime: 3 * 86_400 + 4 * 3_600 + 18 * 60 + step as u64,
         disks: vec![Disk { index: 0, read, write, active: disk_active }],
         nets: vec![Net { name: "Wi-Fi".into(), down, up }],
+        gpus: vec![Gpu {
+            luid: 1,
+            name: t(lang, "Card đồ họa mẫu 8 GB", "Sample Graphics 8 GB"),
+            busy: gpu,
+            engines: vec![("3D".into(), gpu), ("VideoDecode".into(), 11.0), ("Copy".into(), 1.4)],
+            dedicated: ((2.6 * GB as f32) as u64, 8 * GB),
+            shared: (212 * MB, 8 * GB),
+        }],
     }
 }
 
@@ -74,6 +88,7 @@ pub fn state(dark: bool, lang: Lang, page: Page) -> State {
 
     let cloud_title = t(lang, "Trình duyệt Mây", "Cloud Browser");
     let leaf_title = t(lang, "Ghi chú Lá", "Leaf Notes");
+    let leaf_name = leaf_title.clone();
 
     let mut procs = vec![
         // App group 1: Cloud Browser (5 processes)
@@ -121,6 +136,68 @@ pub fn state(dark: bool, lang: Lang, page: Page) -> State {
     if let Some(p) = procs.iter_mut().find(|p| p.id.pid == 3003) {
         p.critical = true;
     }
+
+    for (pid, gpu) in [(1001, 9.0), (1002, 14.2), (1022, 2.6), (3002, 18.4), (1023, 0.8)] {
+        if let Some(p) = procs.iter_mut().find(|p| p.id.pid == pid) {
+            p.gpu = gpu;
+        }
+    }
+    for p in &mut procs {
+        p.priority = match p.id.pid {
+            2003 => Priority::High,
+            3002 => Priority::Above,
+            2002 | 1022 => Priority::Idle,
+            2008 => Priority::Below,
+            _ => Priority::Normal,
+        };
+        p.suspended = p.id.pid == 2006;
+        p.hung = p.id.pid == 1024;
+        if p.session == 1 {
+            p.user = Some("An".into());
+            p.command = Some(if p.parent == 0 { format!("\"{}\"", p.path) } else { format!("\"{}\" --type=helper --parent={} --quiet", p.path, p.parent) }.into());
+        }
+    }
+    // Two looks, one before anything was done and one after.
+    let mut past = Past::default();
+    past.take(&procs);
+    for p in &mut procs {
+        p.time = (p.cpu * 4_600.0) as u64 * 10_000_000 / 10 + u64::from(p.id.pid % 7) * 10_000_000;
+        p.io = p.disk * 900 + p.memory / 3;
+    }
+    past.take(&procs);
+    st.past = past;
+    st.sessions = vec![Session { id: 1, user: "An".into(), away: false, mine: true }, Session { id: 2, user: t(lang, "Bình", "Ben"), away: true, mine: false }];
+    let mut guest = proc(4001, 0, "leaf.exe", leaf_name, r"C:\Demo\leaf.exe", Kind::Background, 0.0, 86, 0);
+    guest.session = 2;
+    procs.push(guest);
+    let service = |name: &str, vi: &str, en: &str, pid: u32| Service {
+        name: name.into(),
+        title: t(lang, vi, en),
+        state: if pid > 0 { Run::Running } else { Run::Stopped },
+        pid,
+        can_stop: pid > 0 && pid != 3003,
+    };
+    st.services = Some(vec![
+        service("SoundAgent", "Dịch vụ Âm thanh", "Sound Agent", 2003),
+        service("FileGuard", "Bảo vệ Tệp", "File Guard", 2004),
+        service("FontKeeper", "Quản lý Phông", "Font Keeper", 2005),
+        service("PkgUpdate", "Cập nhật Gói", "Package Updater", 0),
+        service("PrintHelp", "Trợ lý In", "Print Helper", 2009),
+        service("LinkDaemon", "Quản lý Mạng", "Link Daemon", 2011),
+        service("DevBridge", "Cầu nối Thiết bị", "Device Bridge", 0),
+        service("CoreGuard", "Bảo mật lõi", "Core Guard", 3007),
+        service("SysClock", "Thời gian hệ thống", "System Clock", 3008),
+        service("MemService", "Dịch vụ Bộ nhớ", "Memory Service", 3006),
+        service("RemoteDesk", "Điều khiển từ xa", "Remote Desk", 0),
+        service("BackupNight", "Sao lưu ban đêm", "Night Backup", 0),
+        service("SysRunner", "Khởi chạy hệ thống", "System Runner", 3003),
+    ]);
+    let text = t(
+        lang,
+        "Giữ cho tiếng của mọi chương trình ra đúng loa. Khi dịch vụ này dừng, máy sẽ không có tiếng.",
+        "Brings the sound of every program to the right speaker. Without it the computer is silent.",
+    );
+    st.about.insert("SoundAgent".into(), Some(text));
 
     let startup = vec![
         Startup {
@@ -197,6 +274,41 @@ pub fn state(dark: bool, lang: Lang, page: Page) -> State {
         st.view.open.insert(key);
     }
     st.sort_rows();
-    st.chosen = st.rows.iter().find(|r| matches!(r.role, Role::Process)).and_then(state::key);
+    st.chosen = match page {
+        Page::Details => Some(RowKey::Process(Id { pid: 1002, start: 133_800_000_000_000_000 + 1002 })),
+        Page::Services => Some(RowKey::Service("SoundAgent".into())),
+        Page::Processes => st.rows.iter().find(|r| matches!(r.role, Role::Process)).and_then(state::key),
+        _ => None,
+    };
+    if page == Page::Details {
+        st.orders.insert(page, (4, false));
+        st.sort_rows();
+    }
     st
+}
+
+/// Puts what a picture is about over the page.
+pub fn over(st: &mut State, what: &str) {
+    match what {
+        "question" => {
+            st.ask = st.procs.iter().find(|p| p.critical).map(|p| Ask { todo: Todo::End, title: p.title.clone(), ids: vec![p.id], critical: true, system: true });
+        }
+        "service" => {
+            st.ask = st.service().map(|s| (s.title.clone(), s.name.clone(), s.pid)).map(|(title, name, pid)| Ask {
+                todo: Todo::Service(Verb::Stop, name, pid),
+                title,
+                ids: vec![],
+                critical: false,
+                system: false,
+            });
+        }
+        "menu" => st.menu = st.target().map(|t| Menu { at: (430.0, 250.0), items: table::menu_of(st, &t) }),
+        "priority" => {
+            let items = Priority::ALL.map(|p| Item { ticked: p == Priority::Normal, ..Item::new(crate::lines::priority(st, p), Act::Priority(p), true) }).into();
+            st.menu = Some(Menu { at: (520.0, 100.0), items });
+        }
+        "run" => st.run = Some(RunBox { text: "notepad".into(), admin: false }),
+        "gpu" => st.metric = Metric::Gpu(1),
+        _ => {}
+    }
 }

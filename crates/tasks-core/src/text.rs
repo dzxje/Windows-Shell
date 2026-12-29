@@ -135,8 +135,26 @@ pub fn uptime(secs: u64, lang: Lang) -> String {
     format!("{days} {label} {hours:02}:{mins:02}:{s:02}")
 }
 
+/// Processor time in 100 ns: tenths of a second as long as it is less than a minute.
+pub fn spent(time: u64, lang: Lang) -> String {
+    let tenths = time / 1_000_000;
+    if tenths >= 600 {
+        return uptime(tenths / 10, lang);
+    }
+    match lang {
+        Lang::Vi => format!("{},{} giây", tenths / 10, tenths % 10),
+        Lang::En => format!("{}.{} s", tenths / 10, tenths % 10),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn time_that_was_spent() {
+        assert_eq!((super::spent(8_900_000, super::Lang::Vi), super::spent(599_000_000, super::Lang::En)), ("0,8 giây".into(), "59.9 s".into()));
+        assert_eq!(super::spent(600_000_000, super::Lang::Vi), "00:01:00");
+    }
+
     use super::*;
 
     #[test]
