@@ -415,7 +415,7 @@ impl App {
                 // Rows have the arrow keys.
                 let mut all: Vec<Act> = vec![];
                 for s in &self.spots {
-                    if !matches!(s.act, Act::Row(_) | Act::Toggle(_) | Act::Stay) && !all.contains(&s.act) {
+                    if !matches!(s.act, Act::Row(_) | Act::Toggle(_) | Act::Stay | Act::CloseMenu) && !all.contains(&s.act) {
                         all.push(s.act.clone());
                     }
                 }

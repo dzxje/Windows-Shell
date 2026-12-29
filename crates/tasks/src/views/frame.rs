@@ -80,8 +80,8 @@ fn draw_ask(ui: &mut Ui, ask: &Ask) {
             let head = match (ask.todo == Todo::Tree, vi) {
                 (false, true) => format!("Kết thúc {}?", ask.title),
                 (false, false) => format!("End {}?", ask.title),
-                (true, true) => format!("Kết thúc {} và mọi tiến trình nó đã mở?", ask.title),
-                (true, false) => format!("End {} and all it has started?", ask.title),
+                (true, true) => format!("Kết thúc cả cây {}?", ask.title),
+                (true, false) => format!("End the tree of {}?", ask.title),
             };
             let body = if ask.critical {
                 ui.t("Windows cần tiến trình này. Máy sẽ dừng ngay lập tức và bạn mất những gì chưa lưu.", "Windows needs this process. The computer stops at once and you lose what was not saved.")
@@ -89,21 +89,29 @@ fn draw_ask(ui: &mut Ui, ask: &Ask) {
             } else if ask.system {
                 ui.t("Có tiến trình thuộc về Windows. Kết thúc nó có thể làm một phần của Windows ngừng chạy.", "This belongs to Windows. Ending it can stop a part of Windows.").to_string()
             } else if vi {
-                format!("{n} tiến trình sẽ kết thúc cùng lúc. Những gì chưa lưu trong đó sẽ mất.")
+                if n == 1 {
+                    "Tiến trình này sẽ kết thúc. Những gì chưa lưu trong đó sẽ mất.".into()
+                } else {
+                    format!("{n} tiến trình sẽ kết thúc cùng lúc. Những gì chưa lưu trong đó sẽ mất.")
+                }
             } else {
-                format!("{n} processes end at once. What is not saved in them is lost.")
+                if n == 1 {
+                    "This process ends. What is not saved in it is lost.".into()
+                } else {
+                    format!("{n} processes end at once. What is not saved in them is lost.")
+                }
             };
             (head, body, ui.t("Kết thúc", "End"))
         }
         Todo::Priority(p) => {
             let word = lines::priority(ui.st, *p).to_lowercase();
-            let head = if vi { format!("Đặt mức ưu tiên {word} cho {}?", ask.title) } else { format!("Set the priority of {} to {word}?", ask.title) };
+            let head = if vi { format!("Đổi mức ưu tiên thành {word}?") } else { format!("Change the priority to {word}?") };
             let body = if *p == Priority::Realtime {
                 ui.t("Tiến trình này sẽ chạy trước cả Windows. Chuột và bàn phím có thể đứng cho tới khi nó xong.", "It will run before Windows itself. Mouse and keyboard may stop until it is done.")
             } else {
                 ui.t("Tiến trình này thuộc về Windows. Đổi mức ưu tiên có thể làm máy chạy không ổn định.", "This process belongs to Windows. Another priority can make the computer unsteady.")
             };
-            (head, body.to_string(), ui.t("Đặt", "Set"))
+            (head, format!("{}. {body}", ask.title), ui.t("Đổi", "Change"))
         }
         Todo::Service(verb, ..) => {
             let head = match (verb, vi) {

@@ -235,8 +235,7 @@ pub fn make(st: &State) -> Vec<Line> {
             .apps()
             .filter(|(_, u)| (u.time > 0 || u.io > 0) && matches(q, &[&u.title]))
             .map(|(key, u)| {
-                let secs = u.time / 10_000_000;
-                let cells = vec![number(secs == 0, text::uptime(secs, l), 0.0), number(u.io == 0, text::bytes(u.io, l), 0.0), plain(text::bytes(u.memory, l))];
+                let cells = vec![number(u.time < 1_000_000, text::spent(u.time, l), 0.0), number(u.io == 0, text::bytes(u.io, l), 0.0), plain(text::bytes(u.memory, l))];
                 let by = match by {
                     1 => By::Number(u.time as f64),
                     2 => By::Number(u.io as f64),
