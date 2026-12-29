@@ -1,7 +1,7 @@
 //! Installing, updating and removing. Everything belongs to the current user.
 use crate::running;
 use setup::{aside, inside, program_of, Installed, Options, Was, APP, EARLIER, LINKS, LIST, SETUP};
-use smooth_platform::{apps, one, util};
+use smooth_platform::{apps, one, own, util};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -450,6 +450,11 @@ fn put_links(dir: &Path, list: &mut Installed, vi: bool, w: Words, notes: &mut V
 /// Switches the takeover off and says what was left.
 pub fn restore(vi: bool) -> Result<Done, String> {
     let w = Words(vi);
+    // First of all: without a desktop the rest is of no use.
+    let shell = own::is_on();
+    if shell {
+        own::give_back(Duration::from_secs(30));
+    }
     let report = takeover::undo_all().map_err(|e| w.say(&format!("Không khôi phục được cách mở thư mục: {e}"), &format!("The way folders open could not be restored: {e}")))?;
     if !report.left.is_empty() {
         let keys = report.left.join("\n");
@@ -462,7 +467,13 @@ pub fn restore(vi: bool) -> Result<Done, String> {
             after: None,
         });
     }
-    let text = if report.changed { w.say("Thư mục lại mở như trước.", "Folders open as before.") } else { w.say("Không có gì cần khôi phục.", "There was nothing to restore.") };
+    let text = if shell {
+        w.say("Explorer lại là màn hình nền, chậm nhất từ lần đăng nhập sau.", "Explorer is the desktop again, at the latest from the next time you sign in.")
+    } else if report.changed {
+        w.say("Thư mục lại mở như trước.", "Folders open as before.")
+    } else {
+        w.say("Không có gì cần khôi phục.", "There was nothing to restore.")
+    };
     Ok(Done { text, code: 0, after: None })
 }
 
@@ -498,6 +509,7 @@ fn forget_settings(shell_too: bool) -> Result<(), String> {
 pub fn uninstall(o: &Options, vi: bool) -> Result<Done, String> {
     let w = Words(vi);
     let dir = folder()?;
+    let shell = own::is_on();
     // Folders must not be left pointing at a program that is about to go.
     let restored = restore(vi)?;
     let list = read_list(&dir)?;
@@ -509,6 +521,13 @@ pub fn uninstall(o: &Options, vi: bool) -> Result<Done, String> {
         names.extend(aside(SETUP));
     }
     let still = running::close(&dir, &names);
+    // Nobody is left without a desktop, however this goes on.
+    if shell && !own::give_back(Duration::from_secs(30)) {
+        return Err(w.say(
+            "Không mở lại được Explorer, nên chưa gỡ gì. Hãy nhấn Ctrl+Shift+Esc, chọn chạy tác vụ mới và gõ explorer.exe, rồi gỡ lại.",
+            "Explorer does not start, so nothing has been removed. Press Ctrl+Shift+Esc, run a new task, type explorer.exe, and uninstall again.",
+        ));
+    }
     if let Some(p) = still.first() {
         let name = p.name();
         return Err(w.say(&format!("{name} vẫn đang chạy. Hãy đóng nó rồi gỡ lại."), &format!("{name} is still running. Close it and uninstall again.")));

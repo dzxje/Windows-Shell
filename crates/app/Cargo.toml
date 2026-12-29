@@ -21,6 +21,7 @@ files = { path = "../files" }
 tasks = { path = "../tasks" }
 settings = { path = "../settings" }
 buttons.workspace = true
+desktop.workspace = true
 windows.workspace = true
 
 [build-dependencies]

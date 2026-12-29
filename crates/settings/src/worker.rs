@@ -20,6 +20,8 @@ pub enum Order {
     ShellQuit,
     ShellSettings,
     Autostart(bool),
+    Instead(bool),
+    ExplorerNow,
     Open(Kind),
     Default(takeover::Part, bool),
     Restore,
@@ -125,6 +127,11 @@ fn serve(inbox: Receiver<Order>, to: &Tell) {
                 outcome(parts::set_autostart(on));
                 read();
             }
+            Order::Instead(on) => {
+                outcome(parts::set_instead(on));
+                read();
+            }
+            Order::ExplorerNow => outcome(parts::explorer_now()),
             Order::Open(kind) => outcome(parts::open(kind)),
             Order::Default(..) | Order::Restore => {
                 let done = if let Order::Default(part, on) = order { parts::set_default(part, on) } else { parts::restore() };

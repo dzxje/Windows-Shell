@@ -17,6 +17,7 @@ smooth-compose = { path = "crates/compose" }
 smooth-platform = { path = "crates/platform" }
 tasks-core = { path = "crates/tasks-core" }
 buttons = { path = "crates/buttons" }
+desktop = { path = "crates/desktop" }
 files-core = { path = "crates/files-core" }
 takeover = { path = "crates/takeover" }
 window = { path = "crates/window" }

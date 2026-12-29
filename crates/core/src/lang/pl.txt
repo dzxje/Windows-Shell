@@ -119,6 +119,7 @@ End task = Zakończ zadanie
 Unpin from Start = Odepnij od Startu
 What is on the bar = Co jest na pasku
 Task Manager = Menedżer zadań
+Back to Explorer = Wróć do Eksploratora
 Restart Explorer = Uruchom ponownie Eksploratora
 Quit = Zakończ
 Lock = Zablokuj

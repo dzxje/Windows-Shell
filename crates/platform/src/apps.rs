@@ -355,7 +355,9 @@ pub fn launch(id: &str, admin: bool) -> bool {
     if id.starts_with("steam:") {
         return crate::util::open(id);
     }
-    if let Some(kind) = crate::one::Kind::of_id(id) {
+    // Whoever still has File Explorer on the bar gets Files, once Explorer does not run.
+    let instead = (crate::own::alone() && !admin && is_explorer(id)).then_some(crate::one::Kind::Files);
+    if let Some(kind) = crate::one::Kind::of_id(id).or(instead) {
         // Another process is needed only for more rights.
         return match std::env::current_exe() {
             Ok(me) if admin => crate::util::run(&me.to_string_lossy(), &format!("{} {}", kind.flag(), crate::one::APART), true),

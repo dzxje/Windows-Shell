@@ -53,6 +53,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "desktop"
+version = "0.6.0-vi.7"
+dependencies = [
+ "serde",
+ "serde_json",
+ "smooth-core",
+ "smooth-platform",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -263,6 +275,7 @@ name = "settings"
 version = "0.6.0-vi.7"
 dependencies = [
  "buttons",
+ "desktop",
  "files-core",
  "smooth-compose",
  "smooth-platform",
@@ -332,6 +345,7 @@ name = "smooth-shell"
 version = "0.6.0-vi.7"
 dependencies = [
  "buttons",
+ "desktop",
  "serde_json",
  "smooth-compose",
  "smooth-core",
@@ -638,6 +652,7 @@ name = "windows-shell"
 version = "0.6.0-vi.7"
 dependencies = [
  "buttons",
+ "desktop",
  "files",
  "settings",
  "smooth-core",

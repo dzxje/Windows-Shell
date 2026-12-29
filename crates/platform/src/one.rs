@@ -141,6 +141,8 @@ pub enum Call {
     Leave = 3,
     /// Start the round buttons there.
     Buttons = 4,
+    /// Be the shell no longer, and bring Explorer back.
+    Explorer = 5,
 }
 /// Copies up to 0.6.0-vi.6 and this one talk to each other by the names of this message and of the host, so they stay as they were.
 pub fn call_message() -> u32 {
@@ -157,6 +159,11 @@ pub fn call(c: Call) -> Option<u32> {
 /// Whether a taskbar runs and has come far enough to be spoken to.
 pub fn there() -> bool {
     host().is_some()
+}
+
+/// Whether the taskbar is there and answers within that time.
+pub fn answers(time: Duration) -> bool {
+    host().is_some_and(|h| unsafe { SendMessageTimeoutW(h, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, time.as_millis() as u32, None) }.0 != 0)
 }
 
 /// What a second start asks of the first.
@@ -254,6 +261,10 @@ pub fn caught<T>(message: u32, f: impl FnOnce() -> T) -> Option<T> {
 pub fn broke() -> bool {
     BROKE.get()
 }
+/// The same, once: the thread is about to begin again.
+pub fn mended() -> bool {
+    BROKE.replace(false)
+}
 
 /// Waits until none is left, or for as long as that. `true` if there is none.
 pub fn alone(time: Option<Duration>) -> bool {
@@ -321,7 +332,8 @@ pub fn close_all(also: impl Fn()) {
 }
 /// Whether a window belongs to the taskbar itself rather than to one of the other threads of this process.
 pub fn of_taskbar(h: HWND) -> bool {
-    crate::wins::pid(h) == std::process::id() && matches!(crate::wins::class(h).as_str(), "SmoothShell" | "SmoothShellHost" | "Shell_TrayWnd" | "WindowsShellButtons" | "WindowsShellButtonsHost")
+    crate::wins::pid(h) == std::process::id()
+        && matches!(crate::wins::class(h).as_str(), "SmoothShell" | "SmoothShellHost" | "Shell_TrayWnd" | "WindowsShellButtons" | "WindowsShellButtonsHost" | "WindowsShellDesktop")
 }
 
 #[cfg(test)]

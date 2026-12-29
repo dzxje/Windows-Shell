@@ -20,6 +20,8 @@ those who use Windows Shell: what they will notice, in plain words.
 
 - Everything is in the language of Windows by itself: the bar, Files, Task Manager and Settings. Another one can still be chosen for all of them
   under Settings → General of the bar.
+- An experiment, off by default: Windows Shell can take the place of Explorer. The Settings of Windows and apps from the Store do not open then, so
+  it is not for everyday use. See `docs/SHELL.md`.
 - A window you minimise shrinks into the icon of its app on the bar, and comes back out of it.
 
 ## 0.6.0-vi.7

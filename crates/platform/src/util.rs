@@ -312,6 +312,9 @@ pub fn edit(path: &str) -> bool {
 }
 /// Show a file selected in its folder.
 pub fn reveal(path: &str) {
+    if crate::own::alone() && crate::one::start(crate::one::Kind::Files, &[&format!("/select,{path}")]) {
+        return;
+    }
     run("explorer.exe", &format!("/select,\"{path}\""), false);
 }
 

@@ -321,7 +321,7 @@ unsafe fn answer(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             _ if m == shell && shell != 0 && w.0 == HSHELL_GETMINRECT as usize => return LRESULT(aim(l) as isize),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
-            _ if m == call && call != 0 => push(Ev::Call([Call::Quit, Call::Leave, Call::Buttons].into_iter().find(|c| *c as usize == w.0).unwrap_or(Call::Show))),
+            _ if m == call && call != 0 => push(Ev::Call([Call::Quit, Call::Leave, Call::Buttons, Call::Explorer].into_iter().find(|c| *c as usize == w.0).unwrap_or(Call::Show))),
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)

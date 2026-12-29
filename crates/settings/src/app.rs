@@ -380,6 +380,8 @@ impl App {
             Act::ShellQuit => self.order(Order::ShellQuit),
             Act::ShellSettings => self.order(Order::ShellSettings),
             Act::ShellAutostart(on) => self.order(Order::Autostart(on)),
+            Act::Instead(on) => self.order(Order::Instead(on)),
+            Act::ExplorerNow => self.order(Order::ExplorerNow),
             Act::OpenFiles => self.order(Order::Open(Kind::Files)),
             Act::OpenTasks => self.order(Order::Open(Kind::Tasks)),
             Act::Default(true) => {

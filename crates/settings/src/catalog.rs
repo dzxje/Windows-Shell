@@ -83,6 +83,8 @@ pub const ENTRIES: &[Entry] = &[
     e("taskbar.autostart", Page::Taskbar, "Khởi động cùng Windows", "Start with Windows", "autostart startup tự chạy"),
     e("files.default", Page::Files, "Mở thư mục bằng Tệp", "Open folders with Files", "mặc định default explorer"),
     e("files.win-e", Page::Files, "Win+E mở Tệp", "Win+E opens Files", "phím tắt mặc định default explorer keys"),
+    e("files.instead", Page::Files, "Dùng Windows Shell thay Explorer", "Windows Shell in place of Explorer", "shell màn hình nền desktop nhẹ ram thử nghiệm experimental"),
+    e("files.explorer", Page::Files, "Trở lại Explorer", "Back to Explorer", "shell màn hình nền desktop khôi phục"),
     e("files.restore", Page::Files, "Khôi phục cách mở thư mục", "Restore how folders open", "undo hoàn tác explorer"),
     e("files.view", Page::Files, "Kiểu hiển thị tệp", "File view", "danh sách lưới list grid"),
     e("files.details", Page::Files, "Khung chi tiết", "Details pane", "thông tin xem trước preview"),

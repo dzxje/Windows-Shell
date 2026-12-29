@@ -3,7 +3,7 @@ use buttons::over;
 use settings::config::{Change, FilesConfig};
 use settings::facts::Parts;
 use smooth_platform::one::{self, Call, Kind};
-use smooth_platform::util;
+use smooth_platform::{own, util};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -25,6 +25,8 @@ pub fn read() -> Parts {
     Parts {
         shell_running: one::there(),
         shell_autostart: one::starts(),
+        instead: own::is_on(),
+        alone: one::there() && desktop::there(),
         buttons_on: over::there(),
         buttons_skip: skip_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| buttons::skips(&t).into_iter().collect()).unwrap_or_default(),
         setup: installed().map(|d| d.join("setup.exe")).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()),
@@ -93,6 +95,24 @@ pub fn set_autostart(on: bool) -> Done {
     } else {
         Err(not(String::new()))
     }
+}
+
+/// Whether we are the shell from the next time on. Nothing happens before that.
+pub fn set_instead(on: bool) -> Done {
+    if on {
+        own::turn_on(Path::new(&me())).map_err(|e| failed("Không đặt được Windows Shell thay Explorer", "Windows Shell could not be put in the place of Explorer", e.message()))?;
+    } else {
+        own::turn_off();
+    }
+    if own::is_on() == on {
+        Ok(())
+    } else {
+        Err(failed("Windows chưa nhận thay đổi", "The change did not take", ""))
+    }
+}
+/// Explorer at once.
+pub fn explorer_now() -> Done {
+    one::call(Call::Explorer).map(drop).ok_or_else(|| failed("Thanh tác vụ chưa chạy", "The taskbar is not running", ""))
 }
 
 fn skip_file() -> Option<PathBuf> {

@@ -55,6 +55,13 @@ fn main() {
     one::opener(show);
     match args.first().and_then(|a| Kind::of(a)) {
         Some(kind) => window(kind, &args[1..]),
+        // Only the desktop, to try it.
+        None if args.first().is_some_and(|a| a == "--desktop") => {
+            if let Err(e) = desktop::run(|_| {}) {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
         None => smooth_shell::main(&args),
     }
 }

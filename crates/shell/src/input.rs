@@ -14,7 +14,7 @@ use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::{rect, Rect};
-use smooth_platform::{apps, audio, clipboard, keys, one, taskbar, util, wins};
+use smooth_platform::{apps, audio, clipboard, keys, one, own, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -1189,7 +1189,22 @@ impl App {
             VK_I => "ms-settings:",
             VK_P => "DisplaySwitch.exe",
             VK_E if self.win_e.is_some() => return self.files(),
+            // A second Explorer might take itself for the shell.
+            VK_E if own::alone() => {
+                self.close(false);
+                one::start(one::Kind::Files, &["--this-pc"]);
+                return;
+            }
             VK_E => "explorer.exe",
+            VK_LEFT | VK_RIGHT => return wins::half(wins::foreground(), k == VK_RIGHT),
+            VK_X => {
+                self.close(false);
+                let at = self.keyboard();
+                return self.open_menu(What::Menu(Menu::Bar), at.monitor, at.x, at.y);
+            }
+            VK_U => "ms-settings:easeofaccess",
+            VK_K => "ms-settings-connectabledevices:devicediscovery",
+            VK_PAUSE => "ms-settings:about",
             VK_R => {
                 self.close(false);
                 return util::thread("run", || {

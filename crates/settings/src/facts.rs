@@ -21,6 +21,10 @@ pub struct Parts {
     pub path: String,
     pub shell_running: bool,
     pub shell_autostart: bool,
+    /// It is to take the place of Explorer from the next time the user signs in.
+    pub instead: bool,
+    /// It has done so now.
+    pub alone: bool,
     /// Whether the round buttons lie over those of other windows.
     pub buttons_on: bool,
     /// Programs that keep their own.

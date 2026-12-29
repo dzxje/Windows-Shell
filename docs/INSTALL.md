@@ -63,9 +63,14 @@ each other for ever.
 Run `setup.exe --restore`. It does not need `WindowsShell.exe`, and works without `before.json` too (then it removes what carries
 the `WindowsShell` value; what was there before is not known).
 
+If Windows Shell was made the shell in the place of Explorer and the screen stays empty after signing in: press Ctrl+Shift+Esc, or
+Ctrl+Alt+Del and *Task Manager*, choose *Run new task*, and type `cmd`. The first line below makes Explorer the shell again, the second starts it.
+
 By hand, in a command prompt:
 
 ```bat
+reg delete "HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon" /v Shell /f
+start explorer.exe
 reg delete "HKCU\Software\Classes\Directory\shell\open" /f
 reg delete "HKCU\Software\Classes\Drive\shell\open" /f
 reg delete "HKCU\Software\Classes\Directory\shell" /ve /f

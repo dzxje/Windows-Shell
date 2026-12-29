@@ -26,7 +26,7 @@ use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
 use smooth_platform::one::Kind;
-use smooth_platform::{audio, cast, keys, media, net, notify, pair, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, cast, keys, media, net, notify, own, pair, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -318,6 +318,8 @@ pub struct App {
     quit: bool,
     /// The rest of the program is to end too.
     all: bool,
+    /// Explorer is to come after us.
+    explorer: bool,
 }
 
 fn beep() {
@@ -443,6 +445,7 @@ impl App {
             reminders: Default::default(),
             quit: false,
             all: true,
+            explorer: false,
         };
         a.tidy();
         if a.st.stash.forget_codes() {
@@ -1078,6 +1081,8 @@ impl App {
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Leave) => self.quit_alone(),
             Ev::Call(Call::Buttons) => crate::round_buttons(),
+            Ev::Call(Call::Explorer) if own::alone() => self.back_to_explorer(),
+            Ev::Call(Call::Explorer) => {}
             Ev::Call(Call::Show) => self.settings(),
             Ev::Told(t) => self.told(*t),
             Ev::Hotkey(n) => {
@@ -1723,7 +1728,8 @@ impl App {
             (&keys::WIN, here && win),
             (&keys::WIN_ONLY, self.game && win),
             (&keys::ALT_TAB, alt_tab),
-            (&keys::VOLUME, here && volume),
+            // Without Explorer nobody else hears them.
+            (&keys::VOLUME, here && (volume || own::alone())),
             (&keys::CLIPS, here && clips),
             (&keys::NOTES, here && !self.run.trial && self.st.cfg.home.notifications),
             (&keys::FILES, files),
@@ -1732,7 +1738,7 @@ impl App {
         for (key, on) in taken {
             key.store(on, Relaxed);
         }
-        if alt_tab || win || files || here && (volume || clips) {
+        if alt_tab || win || files || own::alone() || here && (volume || clips) {
             keys::start(self.link.post(Msg::Key));
             self.after(Tick::Keys, 5 * 60_000);
         } else {
@@ -2868,6 +2874,11 @@ impl App {
     pub fn quit(&mut self) {
         self.quit = true;
     }
+    /// We are the shell and are to be it no longer.
+    pub fn back_to_explorer(&mut self) {
+        self.explorer = true;
+        self.quit_alone();
+    }
     /// Only the taskbar; windows and round buttons go on.
     pub fn quit_alone(&mut self) {
         self.all = false;
@@ -2913,8 +2924,19 @@ impl Drop for Host {
     }
 }
 
-/// Start the interface and stay in it until the end. `true` if the rest of the program is to end as well.
-pub fn start(run: Run) -> Result<bool> {
+/// What is to happen after the taskbar has ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// The windows go on.
+    Stay,
+    /// The rest of the program ends as well.
+    End,
+    /// Explorer becomes the shell again.
+    Explorer,
+}
+
+/// Start the interface and stay in it until the end.
+pub fn start(run: Run) -> Result<After> {
     // Has to live as long as the thread.
     let _thread = Thread::new()?;
     util::stay_quick();
@@ -2922,7 +2944,11 @@ pub fn start(run: Run) -> Result<bool> {
     // Also when it breaks down.
     let _host = Host(app.host);
     app.main_loop();
-    Ok(app.all)
+    Ok(match (app.explorer, app.all) {
+        (true, _) => After::Explorer,
+        (_, true) => After::End,
+        _ => After::Stay,
+    })
 }
 
 fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {

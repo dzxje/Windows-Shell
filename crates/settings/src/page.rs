@@ -18,6 +18,9 @@ pub enum Act {
     ShellQuit,
     ShellSettings,
     ShellAutostart(bool),
+    /// In place of Explorer.
+    Instead(bool),
+    ExplorerNow,
     OpenFiles,
     OpenTasks,
     /// Switching on asks first.
@@ -66,6 +69,7 @@ impl Act {
             Act::ShellStart => Act::ShellQuit,
             Act::ShellQuit => Act::ShellStart,
             Act::ShellAutostart(on) => Act::ShellAutostart(!on),
+            Act::Instead(on) => Act::Instead(!on),
             Act::Default(on) => Act::Default(!on),
             Act::WinE(on) => Act::WinE(!on),
             Act::Details(on) => Act::Details(!on),
@@ -347,6 +351,16 @@ fn files(b: &mut Build, f: &Facts) {
     let button = b.button("Khôi phục", "Restore", Act::Restore, true);
     b.row("files.restore", sub, button);
     left_alone(b, f);
+
+    b.heading("Thử nghiệm", "Experimental");
+    let sub = b.t(
+        "Từ lần đăng nhập sau, Explorer không chạy nền nữa và Windows Shell làm thay: màn hình nền, khay biểu tượng, phím tắt. Khi đó Cài đặt của Windows, app từ Store, thông báo và bảng emoji không mở được. Nếu lỗi nhiều lần, Explorer tự trở lại.",
+        "From the next sign-in on, Explorer no longer runs and Windows Shell does its work: desktop, notification area, shortcuts. The Settings of Windows, apps from the Store, notifications and the emoji panel do not open then. If it fails several times, Explorer comes back by itself.",
+    );
+    b.row("files.instead", sub, Build::switch(known.then_some(p.instead), Act::Instead));
+    let sub = if p.alone { b.t("Ngay bây giờ, và cho những lần đăng nhập sau.", "At once, and for the next sign-ins.") } else { b.t("Explorer đang chạy.", "Explorer is running.") };
+    let button = b.button("Trở lại", "Go back", Act::ExplorerNow, p.alone);
+    b.row("files.explorer", sub, button);
 
     b.heading("Hiển thị", "View");
     let c = f.files_config;

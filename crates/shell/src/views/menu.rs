@@ -97,7 +97,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
-                i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
+                if smooth_platform::own::alone() { i(g::RESTART, tr("Back to Explorer"), Act::RestartExplorer) } else { i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer) },
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),
             ]);

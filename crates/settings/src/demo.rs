@@ -18,6 +18,8 @@ pub fn facts() -> Facts {
             path: r"C:\Users\an\AppData\Local\Programs\WindowsShell\WindowsShell.exe".into(),
             shell_running: true,
             shell_autostart: true,
+            instead: false,
+            alone: false,
             buttons_on: false,
             buttons_skip: vec![],
             setup: Some(r"C:\Users\an\AppData\Local\Programs\WindowsShell\setup.exe".into()),

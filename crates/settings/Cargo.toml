@@ -11,6 +11,7 @@ license.workspace = true
 files-core.workspace = true
 takeover.workspace = true
 buttons.workspace = true
+desktop.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 window.workspace = true

@@ -340,6 +340,54 @@ pub fn resize(h: isize, up: bool) {
         }
     }
 }
+/// Hides all windows, or brings back those that this hid. For when there is no Explorer to do it.
+pub fn toggle_all() -> bool {
+    static DOWN: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(vec![]);
+    let up: Vec<isize> = Lister::default().list().into_iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect();
+    let mut down = DOWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    unsafe {
+        if up.is_empty() {
+            // From the back, so that they lie as they lay.
+            for h in down.drain(..).rev().filter(|h| exists(*h)) {
+                let _ = ShowWindowAsync(hwnd(h), SW_SHOWNOACTIVATE);
+            }
+        } else {
+            for h in &up {
+                let _ = ShowWindowAsync(hwnd(*h), SW_SHOWMINNOACTIVE);
+            }
+            *down = up;
+        }
+    }
+    true
+}
+/// Win+Left and Win+Right: half of the screen.
+pub fn half(h: isize, right: bool) {
+    unsafe {
+        let w = hwnd(h);
+        if h == 0 || WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32) & WS_THICKFRAME != WS_THICKFRAME {
+            return;
+        }
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() {
+            return;
+        }
+        if IsZoomed(w).as_bool() {
+            let _ = ShowWindow(w, SW_RESTORE);
+        }
+        let (mut r, mut q) = (RECT::default(), RECT::default());
+        let _ = GetWindowRect(w, &mut r);
+        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            q = r;
+        }
+        let work = i.rcWork;
+        let middle = (work.left + work.right) / 2;
+        let (left, to) = if right { (middle, work.right) } else { (work.left, middle) };
+        // What is seen of it fills the half; the edges to grab hang over.
+        let (x, y) = (left - (q.left - r.left), work.top - (q.top - r.top));
+        let (cx, cy) = (to - left + (q.left - r.left) + (r.right - q.right), work.bottom - work.top + (q.top - r.top) + (r.bottom - q.bottom));
+        let _ = SetWindowPos(w, None, x, y, cx, cy, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
 pub fn close(h: isize) {
     unsafe {
         let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));

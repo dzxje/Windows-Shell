@@ -123,6 +123,7 @@ End task = Kết thúc tác vụ
 Unpin from Start = Bỏ ghim khỏi Bắt đầu
 What is on the bar = Những gì có trên thanh
 Task Manager = Trình quản lý tác vụ
+Back to Explorer = Trở lại Explorer
 Restart Explorer = Khởi động lại Explorer
 Quit = Thoát
 Lock = Khóa
