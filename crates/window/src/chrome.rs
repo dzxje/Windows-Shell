@@ -6,8 +6,10 @@ use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 
 pub const BAR: f32 = 44.0;
-const NAV_WIDE: f32 = 196.0;
-const NAV_COMPACT: f32 = 64.0;
+const NAV_WIDE: f32 = 212.0;
+const NAV_COMPACT: f32 = 66.0;
+/// Between the edge of the window and the sidebar.
+const EDGE: f32 = 10.0;
 const COMPACT_BELOW: f32 = 860.0;
 
 /// The click area of the green button, which Windows treats as its maximise button.
@@ -30,11 +32,24 @@ pub fn background<M: Model>(ui: &mut Ui<M>) {
     }
 }
 
-/// The three buttons at the right and the name of the program in the middle. `acts` are minimise, maximise and close.
+/// The sidebar: a rounded panel as high as the window, with the name of the program on top. Returns where the entries go.
+pub fn sidebar<M: Model>(ui: &mut Ui<M>, col: Rect, title: &str, compact: bool) -> Rect {
+    let panel = rect(EDGE, EDGE, col.w - EDGE, (col.bottom() - 2.0 * EDGE).max(0.0));
+    ui.p.fill(panel, ui::RADIUS, ui.pal.panel);
+    ui.p.stroke(panel, ui::RADIUS, if ui.st.look().contrast { 1.0 } else { ui.hair() }, ui.pal.rim);
+    if !compact {
+        ui.text(title, rect(panel.x + 20.0, panel.y + 10.0, panel.w - 32.0, 26.0), 16.0, 600, ui.pal.text, Align::Left);
+    }
+    rect(panel.x + 8.0, BAR + 8.0, panel.w - 16.0, (panel.bottom() - 8.0 - BAR - 8.0).max(0.0))
+}
+
+/// The three buttons at the right and the name of the program in the middle, unless the sidebar shows it. `acts` are minimise, maximise and close.
 pub fn title_bar<M: Model>(ui: &mut Ui<M>, bar: Rect, title: &str, maximized: bool, active: bool, acts: [M::Act; 3]) {
     let [minimize, maximize, shut] = acts;
-    let name = bar.inset(lights::WIDTH + 8.0, 0.0);
-    ui.text(title, name, 12.5, 500, ui.pal.dim, Align::Center);
+    if nav_width(bar.w).1 {
+        let name = bar.inset(lights::WIDTH + 8.0, 0.0);
+        ui.text(title, name, 13.0, 600, ui.pal.text, Align::Center);
+    }
 
     let cy = bar.cy();
     let close_name = ui.t("Đóng", "Close");
@@ -56,14 +71,15 @@ pub fn nav_entry<M: Model>(ui: &mut Ui<M>, r: Rect, icon: char, label: &str, act
     } else {
         ui.glow(r, ui::SMALL, &act);
     }
-    let ink = if active { ui.pal.text } else { ui.pal.dim };
+    let ink = ui.pal.text;
+    let tone = if ui.st.look().contrast { ink } else { ui.pal.accent };
     if compact {
-        ui.p.icon(icon, r, 15.0, ink);
+        ui.p.icon(icon, r, 16.0, tone);
     } else {
         let mut inner = r;
         inner.cut_left(12.0);
         let icon_r = inner.cut_left(18.0);
-        ui.p.icon(icon, icon_r, 14.0, ink);
+        ui.p.icon(icon, icon_r, 15.0, tone);
         inner.cut_left(10.0);
         inner.cut_right(8.0);
         ui.text(label, inner, 13.0, if active { 500 } else { 400 }, ink, Align::Left);

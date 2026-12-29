@@ -124,8 +124,13 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
             self.p.fill(r, radius, self.pal.raised);
             self.p.stroke(r, radius, 1.0, self.pal.line);
         } else {
-            self.p.fill(r, radius, self.pal.accent.alpha(if self.pal.dark { 0.18 } else { 0.14 }));
+            self.p.fill(r, radius, self.pal.raised);
         }
+    }
+    /// The strong fill of a chosen row. What is on it takes the colour that is returned.
+    pub fn picked(&self, r: Rect, radius: f32) -> Color {
+        self.p.fill(r, radius, self.pal.accent);
+        self.pal.on_accent
     }
     /// A soft shadow under something that floats.
     pub fn shadow(&self, r: Rect, radius: f32) {
@@ -182,11 +187,11 @@ impl<'a, 'b, M: Model> Ui<'a, 'b, M> {
         if !on {
             return self.button(r, icon, label, act, None, able);
         }
-        self.chosen(r, SMALL);
+        let ink = self.picked(r, SMALL);
         if able {
             self.glow(r, SMALL, &act);
         }
-        self.face(r, icon, label, self.pal.text);
+        self.face(r, icon, label, ink);
         if able {
             self.spot(r, SMALL, act, label);
         }

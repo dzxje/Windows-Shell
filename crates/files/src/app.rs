@@ -333,7 +333,7 @@ impl App {
             return;
         }
         self.st.look = look;
-        self.st.pal = Palette::new(look.dark, look.accent, 0.92);
+        self.st.pal = Palette::window(look.dark, look.accent);
         win::set_dark(self.window, look.dark);
         let _ = self.screen.restyle(&self.st);
         self.dirty = screen::ALL;

@@ -97,8 +97,8 @@ fn window(p: &mut Painter, st: &State) {
     let c = st.pal;
     let (w, h) = st.size;
     let all = rect(0.0, 0.0, w, h);
-    p.fill(all, 24.0, c.solid.alpha(if st.look.solid { 1.0 } else { 0.78 }));
-    p.stroke(all, 24.0, 1.0, c.rim);
+    p.fill(all, 10.0, c.solid);
+    p.stroke(all, 10.0, 1.0, c.rim);
     let panes = st.panes();
     let flow = st.flow();
     let pane = |p: &mut Painter, at: Rect, draw: &dyn Fn(&mut Ui)| {
@@ -152,7 +152,7 @@ pub fn run(args: &[String]) -> Result<()> {
         for i in 1..=6 {
             let grow = i as f32 * 3.0;
             let under = rect(AROUND, AROUND, st.size.0, st.size.1).inset(-grow, -grow).offset(0.0, 8.0);
-            p.fill(under, 24.0 + grow, Color::BLACK.alpha(if st.look.dark { 0.06 } else { 0.025 }));
+            p.fill(under, 10.0 + grow, Color::BLACK.alpha(if st.look.dark { 0.06 } else { 0.025 }));
         }
         p.inner(rect(AROUND, AROUND, st.size.0, st.size.1), |p| window(p, &st));
     })?;

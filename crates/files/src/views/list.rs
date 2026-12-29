@@ -1,4 +1,4 @@
-//! The card with the folder in it: the headings of the columns, the rows or tiles, and what is said when there are none.
+//! The folder: the headings of the columns, the rows or tiles, and what is said when there are none.
 use super::{icon, pop, Ui};
 use crate::os::icons::{has_own_icon, Size, Want};
 use crate::os::read::ReadError;
@@ -19,9 +19,8 @@ fn sorted_columns(st: &State) -> Columns {
     columns(p.card.w, p.col_date, p.col_kind)
 }
 
-/// The card itself, from its own corner: the background, the column headings and the message of an empty folder.
+/// What stands still, from the folder's own corner: the column headings and the message of an empty folder.
 pub fn card(ui: &mut Ui, st: &State, width: f32, height: f32) {
-    ui.p.fill(rect(0.0, 0.0, width, height), 12.0, ui.c.card);
     let words = w(st.lang());
     if st.view() == View::List && *st.place() != Place::Drives {
         headings(ui, st, width);
@@ -87,7 +86,7 @@ fn headings(ui: &mut Ui, st: &State, width: f32) {
         // A little wider than the text; two of them meet in the middle of the gap between the columns.
         ui.spot(r.inset(-6.0, 0.0), Act::SortBy(key), label, Some(6.0));
     }
-    ui.line(0.0, 34.0, width);
+    ui.line(6.0, 34.0, width - 12.0);
 }
 
 fn want_of(path: &str, e: &Entry, px: Option<u32>) -> Option<Want> {
@@ -191,7 +190,7 @@ fn run_fill(ui: &mut Ui, contrast: bool, r: Rect, (above, below): (bool, bool)) 
     let (top, bottom) = (snap(r.y), snap(r.bottom()));
     let (up, down) = (if above { ROUND } else { 0.0 }, if below { ROUND } else { 0.0 });
     ui.p.clip(rect(r.x, top, r.w, bottom - top));
-    ui.chosen(rect(r.x, top - up, r.w, bottom - top + up + down), ROUND, contrast);
+    ui.picked(rect(r.x, top - up, r.w, bottom - top + up + down), ROUND, contrast);
     ui.p.unclip();
 }
 
@@ -201,16 +200,22 @@ fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool, joined
     let (on, focused, dim) = state_of(st, row);
     if on || renaming {
         run_fill(ui, st.look.contrast, r, joined);
-    } else if focused {
-        ui.p.stroke(r, 8.0, 1.0, ui.c.rim);
+    } else {
+        // Every other row a shade apart, so that the eye finds the date of a name far to the left of it.
+        if row % 2 == 1 {
+            ui.p.fill(r, 8.0, ui.c.text.alpha(0.03));
+        }
+        if focused {
+            ui.p.stroke(r, 8.0, 1.0, ui.c.rim);
+        }
     }
-    picture(ui, st, row, rect(18.0, r.cy() - 10.0, 20.0, 20.0), None, dim);
+    picture(ui, st, row, rect(17.0, r.cy() - 12.0, 24.0, 24.0), None, dim);
     if renaming {
         return;
     }
     let cols = sorted_columns(st);
-    let text = ui.c.text.alpha(ui.c.text.a * dim);
-    let faded = ui.c.dim.alpha(ui.c.dim.a * dim);
+    let (text, faded) = if on { (ui.c.on_accent, ui.c.on_accent.alpha(0.86)) } else { (ui.c.text, ui.c.dim) };
+    let (text, faded) = (text.alpha(text.a * dim), faded.alpha(faded.a * dim));
     let name = rect(cols.name.0 + 31.0, r.y, (cols.name.1 - 31.0).max(0.0), r.h);
     ui.text(&e.name, name, 13.0, 400, text);
     // Where a search result was found.
@@ -218,7 +223,7 @@ fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool, joined
         let under = dir.get(here.trim_end_matches('\\').len()..).unwrap_or("").trim_start_matches('\\');
         let taken = ui.p.measure(&e.name, 13.0, 400) + 12.0;
         if !under.is_empty() && taken < name.w - 20.0 {
-            ui.text(under, rect(name.x + taken, r.y, name.w - taken, r.h), 12.0, 400, ui.c.dim);
+            ui.text(under, rect(name.x + taken, r.y, name.w - taken, r.h), 12.0, 400, faded);
         }
     }
     if let Some((x, w)) = cols.date {
@@ -227,7 +232,9 @@ fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool, joined
     if let Some((x, w)) = cols.kind {
         ui.text(&describe(e, st.lang()), rect(x, r.y, w, r.h), 13.0, 400, faded);
     }
-    ui.right(&size_text(st, e), rect(cols.size.0, r.y, cols.size.1, r.h), 13.0, 400, faded);
+    // A folder has no size to show; a dash in every row of them says nothing.
+    let size = if e.is_dir() { String::new() } else { size_text(st, e) };
+    ui.right(&size, rect(cols.size.0, r.y, cols.size.1, r.h), 13.0, 400, faded);
 }
 
 fn row_entry(st: &State, row: usize) -> usize {
@@ -240,18 +247,19 @@ fn drive(ui: &mut Ui, st: &State, row: usize, r: Rect) {
     let Some(d) = st.drives.iter().find(|d| d.root == e.name) else { return };
     let (on, focused, _) = state_of(st, row);
     let r = r.inset(0.0, 2.0);
+    ui.p.fill(r, 8.0, ui.c.card);
     if on {
-        ui.chosen(r, 8.0, st.look.contrast);
+        ui.p.stroke(r, 8.0, 2.0, ui.c.accent);
     } else if focused {
         ui.p.stroke(r, 8.0, 1.0, ui.c.rim);
     }
-    ui.icon(icon::DRIVE, rect(r.x + 12.0, r.y, 30.0, r.h), 22.0, ui.c.dim);
+    ui.icon(icon::DRIVE, rect(r.x + 12.0, r.y, 30.0, r.h), 24.0, ui.c.accent);
     let x = r.x + 56.0;
     let w = (r.w - 72.0).clamp(0.0, 360.0);
     ui.text(&st.drive_name(d), rect(x, r.y + 5.0, w, 18.0), 13.0, 500, ui.c.text);
     if let Some((free, total)) = d.free.zip(d.total) {
-        ui.p.fill(rect(x, r.y + 27.0, w, 3.0), 1.5, ui.c.track);
-        ui.p.fill(rect(x, r.y + 27.0, w * f32::from(percent(total.saturating_sub(free), total)) / 100.0, 3.0), 1.5, ui.c.accent);
+        ui.p.fill(rect(x, r.y + 27.0, w, 4.0), 2.0, ui.c.track);
+        ui.p.fill(rect(x, r.y + 27.0, w * f32::from(percent(total.saturating_sub(free), total)) / 100.0, 4.0), 2.0, ui.c.accent);
         let dec = crate::look::decimal(st.lang());
         ui.text(&format!("{} {} / {}", words.free, size(free, dec), size(total, dec)), rect(x, r.y + 34.0, w, 16.0), 12.0, 400, ui.c.dim);
     }
@@ -274,9 +282,17 @@ fn tile(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool) {
     let name = rect(r.x + 6.0, r.y + 76.0, r.w - 12.0, 36.0);
     let tall = ui.p.height(&e.name, 13.0, 400, name.w).min(36.0);
     if tall > 20.0 {
-        ui.wrapped(&e.name, name, 13.0, 400, text, Align::Center);
+        let ink = if on { ui.picked(rect(r.x + 2.0, name.y - 1.0, r.w - 4.0, tall + 2.0), 6.0, false) } else { text };
+        ui.wrapped(&e.name, name, 13.0, 400, ink, Align::Center);
     } else {
-        ui.center(&e.name, rect(name.x, name.y, name.w, 18.0), 13.0, 400, text);
+        // The name of a chosen one carries the colour; over the picture it would hide the thumbnail.
+        let ink = if on {
+            let w = (ui.p.measure(&e.name, 13.0, 400).ceil() + 14.0).min(r.w - 4.0);
+            ui.picked(rect(r.cx() - w / 2.0, name.y - 1.0, w, 20.0), 6.0, false)
+        } else {
+            text
+        };
+        ui.center(&e.name, rect(name.x, name.y, name.w, 18.0), 13.0, 400, ink);
     }
     let meta = if e.is_dir() { w(st.lang()).folder.to_string() } else { size_text(st, e) };
     ui.center(&meta, rect(name.x, name.y + tall.max(18.0) + 4.0, name.w, 16.0), 12.0, 400, ui.c.dim);

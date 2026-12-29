@@ -321,7 +321,7 @@ impl State {
             known: Vec::new(),
             config,
             look,
-            pal: Palette::new(look.dark, look.accent, 0.92),
+            pal: Palette::window(look.dark, look.accent),
             size: (1180.0, 720.0),
             maximised: false,
             inactive: false,

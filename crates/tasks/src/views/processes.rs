@@ -2,6 +2,7 @@
 use crate::state::{self, Act};
 use crate::ui::{self, Ui};
 use smooth_compose::Align;
+use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 use tasks_core::list::{Role, Row, Sort};
 use tasks_core::model::Kind;
@@ -241,7 +242,7 @@ fn draw_list(ui: &mut Ui, port: Rect, show_disk: bool) {
             let row_r = rect(port.x, y, port.w, h);
             match &row.role {
                 Role::Section(kind) => draw_section(ui, row_r, *kind, section_count(&st.rows, idx)),
-                Role::Group { .. } | Role::Process => draw_row(ui, row_r, row, show_disk),
+                Role::Group { .. } | Role::Process => draw_row(ui, row_r, row, show_disk, idx % 2 == 1),
             }
         }
         y += h;
@@ -278,17 +279,21 @@ fn draw_section(ui: &Ui, r: Rect, kind: Kind, count: usize) {
     }
 }
 
-fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool) {
+fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool, odd: bool) {
     let st = ui.st;
     let bg = rect(r.x, r.y, (r.w - SCROLL_PAD).max(0.0), r.h);
     let row_key = state::key(row);
     let selected = row_key.is_some() && st.chosen == row_key;
     let act = row_key.map(Act::Row);
 
-    if selected {
-        ui.chosen(bg, ui::SMALL);
-    } else if let Some(a) = &act {
-        ui.glow(bg, ui::SMALL, a);
+    let on = selected.then(|| ui.picked(bg, ui::SMALL));
+    if !selected {
+        if odd {
+            ui.p.fill(bg, ui::SMALL, ui.pal.text.alpha(0.03));
+        }
+        if let Some(a) = &act {
+            ui.glow(bg, ui::SMALL, a);
+        }
     }
     if let Some(a) = act {
         let spot_name = match &row.role {
@@ -299,24 +304,27 @@ fn draw_row(ui: &mut Ui, r: Rect, row: &Row, show_disk: bool) {
     }
 
     let cols = split_cols(r, show_disk);
-    draw_name_cell(ui, cols.name, row);
+    draw_name_cell(ui, cols.name, row, on);
 
     let cpu_text = text::percent(row.cpu, st.lang);
-    draw_num_cell(ui, cols.cpu, &cpu_text, row.cpu < 0.05, row.cpu / 50.0);
+    draw_num_cell(ui, cols.cpu, &cpu_text, row.cpu < 0.05, row.cpu / 50.0, on);
 
     let mem_top = st.reading.memory_total as f32 / 8.0;
     let mem_frac = if mem_top > 0.0 { row.memory as f32 / mem_top } else { 0.0 };
     let mem_text = text::bytes(row.memory, st.lang);
-    draw_num_cell(ui, cols.mem, &mem_text, row.memory == 0, mem_frac);
+    draw_num_cell(ui, cols.mem, &mem_text, row.memory == 0, mem_frac, on);
 
     if let Some(disk_col) = cols.disk {
         let disk_text = text::rate(row.disk, st.lang);
-        draw_num_cell(ui, disk_col, &disk_text, row.disk == 0, row.disk as f32 / DISK_HEAT_TOP);
+        draw_num_cell(ui, disk_col, &disk_text, row.disk == 0, row.disk as f32 / DISK_HEAT_TOP, on);
     }
 }
 
-fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
+/// `on` is the colour of what is written on a chosen row.
+fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row, on: Option<Color>) {
     let st = ui.st;
+    let ink = on.unwrap_or(ui.pal.text);
+    let quiet = on.unwrap_or(ui.pal.dim);
     left.cut_left(6.0);
     if row.depth > 0 {
         left.cut_left(f32::from(row.depth) * 20.0);
@@ -327,7 +335,7 @@ fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
             let chev = left.cut_left(24.0);
             let toggle = Act::Toggle(key.clone());
             ui.glow(chev.inset(2.0, 4.0), 6.0, &toggle);
-            ui.p.icon(if *open { '\u{E70D}' } else { '\u{E76C}' }, chev, 10.0, ui.pal.dim);
+            ui.p.icon(if *open { '\u{E70D}' } else { '\u{E76C}' }, chev, 10.0, quiet);
             let verb = if *open { ui.t("Thu gọn", "Collapse") } else { ui.t("Mở rộng", "Expand") };
             let name = format!("{verb} {}", row.title);
             ui.spot(chev, 6.0, toggle, &name);
@@ -365,24 +373,26 @@ fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row) {
     if suffix_w > 0.0 && left.w > suffix_w + 40.0 {
         let max_title = left.w - suffix_w;
         let tw = (ui.p.measure(&row.title, 13.0, 400).ceil() + 1.0).min(max_title);
-        ui.text(&row.title, left.cut_left(tw), 13.0, 400, ui.pal.text, Align::Left);
+        ui.text(&row.title, left.cut_left(tw), 13.0, 400, ink, Align::Left);
         if let Some(c) = count.as_deref() {
             left.cut_left(6.0);
-            ui.text(c, left.cut_left(count_w - 6.0), 12.0, 400, ui.pal.dim, Align::Left);
+            ui.text(c, left.cut_left(count_w - 6.0), 12.0, 400, quiet, Align::Left);
         }
         if row.efficient {
             left.cut_left(4.0);
-            ui.p.icon('\u{E8BE}', left.cut_left(16.0), 13.0, ui.pal.good);
+            ui.p.icon('\u{E8BE}', left.cut_left(16.0), 13.0, on.unwrap_or(ui.pal.good));
         }
     } else {
-        ui.text(&row.title, left, 13.0, 400, ui.pal.text, Align::Left);
+        ui.text(&row.title, left, 13.0, 400, ink, Align::Left);
     }
 }
 
-fn draw_num_cell(ui: &Ui, r: Rect, value: &str, zero: bool, frac: f32) {
-    if let Some(alpha) = heat_alpha(frac) {
+fn draw_num_cell(ui: &Ui, r: Rect, value: &str, zero: bool, frac: f32, on: Option<Color>) {
+    if let Some(alpha) = heat_alpha(frac).filter(|_| on.is_none()) {
         ui.p.fill(r.inset(2.0, 2.0), 6.0, ui.pal.accent.alpha(alpha));
     }
-    let ink = if zero { ui.pal.faint } else { ui.pal.text };
+    // A column full of zeros hides the numbers that matter.
+    let value = if zero { "\u{2013}" } else { value };
+    let ink = on.unwrap_or(if zero { ui.pal.faint } else { ui.pal.text });
     ui.text(value, r.inset(8.0, 0.0), 13.0, 400, ink, Align::Right);
 }

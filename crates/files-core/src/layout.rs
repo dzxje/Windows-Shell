@@ -2,9 +2,9 @@
 use smooth_shapes::{rect, Rect};
 use std::ops::Range;
 
-/// The height of the row with the tabs.
-pub const TITLE: f32 = 46.0;
-/// Where the panes start, under the tabs and the toolbar.
+/// The height of the row with the name of the folder and the tools. The window is taken by it.
+pub const TITLE: f32 = 58.0;
+/// Where the panes start, under the tools and the tabs.
 pub const TOP: f32 = 100.0;
 const EDGE: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -25,9 +25,10 @@ pub struct Panes {
 
 pub fn panes(w: f32, h: f32, details: bool) -> Panes {
     let narrow = w < 800.0;
-    let side_w = if narrow { 52.0 } else { 196.0 };
+    let side_w = if narrow { 52.0 } else { 208.0 };
     let tall = (h - TOP - EDGE).max(0.0);
-    let side = rect(EDGE, TOP, side_w, tall);
+    // The sidebar is as high as the window.
+    let side = rect(EDGE, EDGE, side_w, (h - 2.0 * EDGE).max(0.0));
     let details = (details && !narrow).then(|| rect(w - EDGE - 252.0, TOP, 252.0, tall));
     let left = side.right() + GAP;
     let right = details.map_or(w - EDGE, |d| d.x - GAP);
@@ -65,7 +66,7 @@ pub fn columns(width: f32, date: bool, kind: bool) -> Columns {
     Columns { name: (PAD, (right - PAD).max(0.0)), date: date_at, kind: kind_at, size }
 }
 
-pub const ROW: f32 = 34.0;
+pub const ROW: f32 = 36.0;
 pub const DRIVE_ROW: f32 = 56.0;
 pub const HEADER: f32 = 30.0;
 pub const TILE_H: f32 = 140.0;
@@ -312,7 +313,7 @@ mod tests {
     #[test]
     fn panes_give_way_as_the_window_narrows() {
         let p = panes(1180.0, 720.0, true);
-        assert_eq!((p.side.x, p.side.w, p.card.x, p.details.unwrap().w), (10.0, 196.0, 214.0, 252.0));
+        assert_eq!((p.side.x, p.side.w, p.card.x, p.details.unwrap().w), (10.0, 208.0, 226.0, 252.0));
         assert_eq!(p.card.right(), p.details.unwrap().x - 8.0);
         assert!(p.col_kind && p.col_date);
         let p = panes(726.0, 700.0, true);

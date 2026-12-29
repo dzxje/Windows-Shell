@@ -13,7 +13,7 @@ const PAD: f32 = 16.0;
 const HEADING: f32 = 24.0;
 const SEARCH: f32 = 30.0;
 /// How wide the column of a page gets in a wide window.
-const COLUMN: f32 = 720.0;
+const COLUMN: f32 = 660.0;
 /// Room kept free for the scroll bar.
 const SCROLL_PAD: f32 = 10.0;
 
@@ -33,7 +33,8 @@ pub fn draw(ui: &mut Ui, blocks: &[Block]) -> Layout {
     chrome::title_bar(ui, rest.cut_top(BAR), title, st.maximized, !st.inactive, [Act::Minimize, Act::Maximize, Act::Close]);
 
     let (nav_w, compact) = chrome::nav_width(area.w);
-    nav(ui, rest.cut_left(nav_w), compact);
+    let entries = chrome::sidebar(ui, rest.cut_left(nav_w), title, compact);
+    nav(ui, entries, compact);
 
     let room = rect(rest.x + 20.0, rest.y + 8.0, (rest.w - 40.0).max(0.0), (rest.h - 24.0).max(0.0));
     let column = (room.w - SCROLL_PAD).clamp(0.0, COLUMN);
@@ -56,8 +57,7 @@ pub fn draw(ui: &mut Ui, blocks: &[Block]) -> Layout {
     layout
 }
 
-fn nav(ui: &mut Ui, col: Rect, compact: bool) {
-    let mut nav = col.inset(12.0, 12.0);
+fn nav(ui: &mut Ui, mut nav: Rect, compact: bool) {
     let footer = nav.cut_bottom(34.0);
     for (i, page) in Page::ALL.into_iter().enumerate() {
         if i > 0 {

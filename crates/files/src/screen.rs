@@ -139,8 +139,7 @@ impl Screen {
 
     /// After the colours or the transparency changed.
     pub fn restyle(&mut self, st: &State) -> Result<()> {
-        let backdrop = if st.look.solid { Backdrop::Solid } else { Backdrop::Live };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, 0.0)?;
+        self.style = GlassStyle::new(&self.gfx, Backdrop::Solid, self.scale, 0.0)?;
         self.styled = self.scale;
         self.glass.style(&self.style, &st.pal)?;
         self.animations = st.look.animations;
@@ -391,6 +390,6 @@ impl Screen {
     }
     /// Spots of the title bar, which must not move the window.
     pub fn title_spots(&self) -> impl Iterator<Item = &Spot> {
-        self.spots(Pane::Top).iter().filter(|s| s.r.y < TITLE)
+        self.spots(Pane::Top).iter().chain(self.spots(Pane::Side)).filter(|s| s.r.y < TITLE)
     }
 }
