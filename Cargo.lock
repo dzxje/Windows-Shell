@@ -67,6 +67,7 @@ dependencies = [
  "smooth-compose",
  "smooth-core",
  "smooth-motion",
+ "smooth-platform",
  "smooth-shapes",
  "takeover",
  "window",
@@ -379,6 +380,7 @@ name = "tasks"
 version = "0.6.0-vi.7"
 dependencies = [
  "smooth-compose",
+ "smooth-platform",
  "smooth-shapes",
  "tasks-core",
  "window",

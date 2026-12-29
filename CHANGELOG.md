@@ -5,6 +5,8 @@ those who use Barely: what they will notice, in plain words.
 
 ## Next
 
+- Everything is in the language of Windows by itself: the bar, Files, Task Manager and Settings. Another one can still be chosen for all of them
+  under Settings → General of the bar.
 - A window you minimise shrinks into the icon of its app on the bar, and comes back out of it.
 
 ## 0.6.0-vi.7

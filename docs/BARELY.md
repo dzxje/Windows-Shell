@@ -115,7 +115,7 @@ You need **Windows 11, 64-bit**. No installation and no administrator rights.
 3. Not for you? `.\barely.exe --quit` ends it. Like it? `.\barely.exe --install` copies it to your programs, adds it to the Start menu, and
    starts it for real, in place of the Windows taskbar.
 
-It starts in Vietnamese; the language, one of 16, is under *Settings → General*. [Getting started](GETTING-STARTED.md) shows every step, also
+It is in the language of Windows, if that is one of its 16; another can be chosen under *Settings → General*. [Getting started](GETTING-STARTED.md) shows every step, also
 what to do when Windows warns about the file.
 
 | Command | What it does |

@@ -21,7 +21,6 @@ use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const CLASS: win::Class = win::Class { name: w!("WindowsShellTasks"), least: (720.0, 460.0), first: (980.0, 680.0) };
-const LANGUAGE: &str = "tasks-language.txt";
 
 struct App {
     h: HWND,
@@ -39,12 +38,20 @@ struct App {
     note_until: Option<Instant>,
 }
 
+/// Vietnamese where Windows is, English everywhere else.
+fn shown() -> Lang {
+    if smooth_platform::util::shown_language() == "vi" {
+        Lang::Vi
+    } else {
+        Lang::En
+    }
+}
+
 pub fn run(page: Page, lang: Option<Lang>) -> Result<()> {
     // Has to live as long as the thread.
     let _queue = canvas::start_thread()?;
-    let kept = if canvas::kept_english(LANGUAGE) { Lang::En } else { Lang::Vi };
     let look = Look::of_windows();
-    let st = State { page, lang: lang.unwrap_or(kept), look, elevated: sys::act::elevated(), ..Default::default() };
+    let st = State { page, lang: lang.unwrap_or_else(shown), look, elevated: sys::act::elevated(), ..Default::default() };
     let h = win::create(&CLASS, st.t("Tác vụ", "Tasks"))?;
     win::dress(h, look.pal.dark, look.clear);
     let canvas = Canvas::new(h)?;
@@ -366,12 +373,6 @@ impl App {
                 // Shown at once; the list that comes back says what really happened.
                 s.enabled = !s.enabled;
                 self.order(Order::Switch(item.clone(), !item.enabled));
-            }
-            Act::Language => {
-                self.st.lang = if self.st.lang == Lang::Vi { Lang::En } else { Lang::Vi };
-                let _ = unsafe { SetWindowTextW(self.h, &HSTRING::from(self.st.t("Tác vụ", "Tasks"))) };
-                canvas::keep_language(LANGUAGE, self.st.lang == Lang::En);
-                self.sort();
             }
             Act::Elevate => {
                 let Ok(me) = std::env::current_exe() else { return };

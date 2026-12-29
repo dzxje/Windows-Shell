@@ -32,7 +32,7 @@ cargo build --release -p smooth-shell -p files -p tasks -p settings -p buttons -
 Các file nằm trong `target\release`. Muốn thử thanh tác vụ mà không ẩn gì của Windows: `.\barely.exe --try`, tắt bằng `.\barely.exe --quit`.
 
 **Ghi công.** Dựa trên Smooth của fursonek và những người đóng góp cho dự án đó (https://github.com/fursonek/smooth), được dzxje chỉnh sửa từ
-ngày 26 tháng 12 năm 2026. Phần mềm theo giấy phép GPL-3.0. Danh sách đầy đủ người đóng góp xem trong [docs/BARELY.md](docs/BARELY.md).
+ngày 26 tháng 12 năm 2026. Phần mềm theo giấy phép GPL-3.0. Danh sách đầy đủ người đóng góp và thư viện: [CREDITS.md](CREDITS.md).
 
 ---
 
@@ -70,4 +70,4 @@ cargo build --release -p smooth-shell -p files -p tasks -p settings -p buttons -
 The programs are written to `target\release`. To try the taskbar without hiding anything of Windows: `.\barely.exe --try`, and `.\barely.exe --quit` to stop.
 
 **Credits.** Based on Smooth by fursonek and its contributors (https://github.com/fursonek/smooth), changed by dzxje since 26 December 2026.
-Licensed under GPL-3.0. For the full list of contributors, see [docs/BARELY.md](docs/BARELY.md).
+Licensed under GPL-3.0. All contributors and libraries: [CREDITS.md](CREDITS.md).

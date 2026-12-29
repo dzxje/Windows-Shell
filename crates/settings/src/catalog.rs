@@ -87,7 +87,6 @@ pub const ENTRIES: &[Entry] = &[
     e("files.view", Page::Files, "Kiểu hiển thị tệp", "File view", "danh sách lưới list grid"),
     e("files.details", Page::Files, "Khung chi tiết", "Details pane", "thông tin xem trước preview"),
     e("files.hidden", Page::Files, "Tệp ẩn", "Hidden files", "hiện show"),
-    e("files.language", Page::Files, "Ngôn ngữ của Tệp", "Language of Files", "tiếng việt english"),
     e("look.apps", Page::Look, "Chế độ tối cho ứng dụng", "Dark mode for apps", "màu colours sáng tối light theme nền"),
     e("look.system", Page::Look, "Chế độ tối cho Windows", "Dark mode for Windows", "màu colours sáng tối light theme thanh tác vụ"),
     e("look.transparency", Page::Look, "Hiệu ứng trong suốt", "Transparency effects", "mờ kính glass acrylic"),
@@ -102,7 +101,7 @@ pub const ENTRIES: &[Entry] = &[
     e("about.source", Page::About, "Mã nguồn", "Source code", "github dzxje liên kết link"),
     e("about.restore", Page::About, "Khôi phục Windows như cũ", "Put Windows back as it was", "hoàn tác undo explorer"),
     e("about.uninstall", Page::About, "Gỡ cài đặt", "Uninstall", "xóa remove gỡ bỏ"),
-    e("about.language", Page::About, "Ngôn ngữ của Cài đặt", "Language of Settings", "tiếng việt english"),
+    e("about.language", Page::About, "Ngôn ngữ", "Language", "tiếng việt english tự động automatic"),
 ];
 
 /// A page of the Settings of Windows. The addresses are those of Microsoft's list "Launch Windows Settings".

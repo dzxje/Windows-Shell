@@ -4,7 +4,7 @@ use settings::catalog::Page;
 use settings::page::{self, Act, Block, Choice, Control, Row};
 use smooth_compose::Align;
 use smooth_shapes::{rect, Rect};
-use window::chrome::{self, nav_entry, nav_footer, Question};
+use window::chrome::{self, nav_entry, Question};
 use window::ui::{Model, Role, SMALL, SWITCH_W};
 
 pub type Ui<'a, 'b> = window::ui::Ui<'a, 'b, State>;
@@ -57,7 +57,6 @@ pub fn draw(ui: &mut Ui, blocks: &[Block]) -> Layout {
 }
 
 fn nav(ui: &mut Ui, mut nav: Rect, compact: bool) {
-    let footer = nav.cut_bottom(34.0);
     for (i, page) in Page::ALL.into_iter().enumerate() {
         if i > 0 {
             nav.cut_top(2.0);
@@ -70,8 +69,6 @@ fn nav(ui: &mut Ui, mut nav: Rect, compact: bool) {
         let active = ui.st.page == page && ui.st.query.trim().is_empty();
         nav_entry(ui, nav.cut_top(34.0), page.icon(), label, Act::Page(page), active, compact);
     }
-    let label = ui.t("English", "Tiếng Việt");
-    nav_footer(ui, footer, '\u{E774}', label, Act::Language, compact);
 }
 
 fn search_field(ui: &mut Ui, r: Rect) {

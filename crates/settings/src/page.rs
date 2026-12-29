@@ -14,10 +14,6 @@ pub enum Act {
     ClearSearch,
     /// Go to the setting with this key.
     Jump(&'static str),
-    /// The other language.
-    Language,
-    /// This language.
-    English(bool),
     ShellStart,
     ShellQuit,
     ShellSettings,
@@ -34,7 +30,6 @@ pub enum Act {
     },
     Details(bool),
     Hidden(bool),
-    FilesEnglish(bool),
     AppsDark(bool),
     SystemDark(bool),
     Transparency(bool),
@@ -374,7 +369,6 @@ fn files(b: &mut Build, f: &Facts) {
     let segments =
         |b: &Build, pairs: [(&str, &str, Act, bool); 2]| Control::Segments(pairs.into_iter().map(|(vi, en, act, chosen)| Choice { label: b.t(vi, en), act, chosen: c.is_some() && chosen }).collect());
     let grid = c.is_some_and(|c| c.grid);
-    let english = c.is_some_and(|c| c.english);
     if c.is_none() {
         let s = b.t("Không đọc được config.txt của Tệp nên không sửa gì trong đó.", "The config.txt of Files cannot be read, so nothing in it is changed.");
         b.note(s);
@@ -383,8 +377,6 @@ fn files(b: &mut Build, f: &Facts) {
     b.row("files.view", "", view);
     b.row("files.details", "", Build::switch(c.map(|c| c.details), Act::Details));
     b.row("files.hidden", "", Build::switch(c.map(|c| c.hidden), Act::Hidden));
-    let language = segments(b, [("Tiếng Việt", "Tiếng Việt", Act::FilesEnglish(false), !english), ("English", "English", Act::FilesEnglish(true), english)]);
-    b.row("files.language", "", language);
     let note = b.t("Cửa sổ Tệp đang mở giữ lựa chọn cũ; hãy đóng nó trước khi đổi.", "An open window of Files keeps its old choices; close it before changing them.");
     b.note(note);
 }
@@ -478,10 +470,8 @@ fn about(b: &mut Build, f: &Facts, version: &str) {
     let sub = b.t("Thanh tác vụ dựa trên Smooth của fursonek và những người đóng góp.", "The taskbar is based on Smooth by fursonek and its contributors.");
     b.row("about.credit", sub, Control::None);
     b.row("about.source", "github.com/dzxje/Windows-Shell", Control::Link(Act::Source));
-    b.row("about.language", "", {
-        let english = b.lang == Lang::En;
-        Control::Segments(vec![Choice { label: "Tiếng Việt".into(), act: Act::English(false), chosen: !english }, Choice { label: "English".into(), act: Act::English(true), chosen: english }])
-    });
+    let sub = b.t("Tự theo ngôn ngữ của Windows, cho mọi cửa sổ và thanh tác vụ.", "Follows the language of Windows, in every window and on the taskbar.");
+    b.row("about.language", sub, Control::Link(Act::Link("ms-settings:regionlanguage")));
 
     b.heading("Hoàn tác", "Undo");
     let sub = b.t("Thư mục và Win+E lại mở như trước khi dùng Tệp.", "Folders and Win+E open as they did before Files.");

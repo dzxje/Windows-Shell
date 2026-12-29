@@ -24,7 +24,6 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const CLASS: win::Class = win::Class { name: w!("WindowsShellSettings"), least: (720.0, 460.0), first: (980.0, 680.0) };
-const LANGUAGE: &str = "settings-language.txt";
 /// The repository this copy comes from.
 const SOURCE: &str = "https://github.com/dzxje/Windows-Shell";
 /// How far one notch of the wheel goes.
@@ -53,12 +52,20 @@ struct App {
     follow: bool,
 }
 
+/// Vietnamese where Windows is, English everywhere else.
+fn shown() -> Lang {
+    if smooth_platform::util::shown_language() == "vi" {
+        Lang::Vi
+    } else {
+        Lang::En
+    }
+}
+
 pub fn run(page: Page, lang: Option<Lang>) -> Result<()> {
     // Has to live as long as the thread.
     let _queue = canvas::start_thread()?;
-    let kept = if canvas::kept_english(LANGUAGE) { Lang::En } else { Lang::Vi };
     let look = Look::of_windows();
-    let st = State { page, lang: lang.unwrap_or(kept), look, ..Default::default() };
+    let st = State { page, lang: lang.unwrap_or_else(shown), look, ..Default::default() };
     let h = win::create(&CLASS, st.t("Cài đặt", "Settings"))?;
     win::dress(h, look.pal.dark, look.clear);
     let canvas = Canvas::new(h)?;
@@ -364,8 +371,6 @@ impl App {
                     self.jump = Some(key);
                 }
             }
-            Act::Language => self.language(self.st.lang == Lang::Vi),
-            Act::English(on) => self.language(on),
             Act::ShellStart => self.order(Order::ShellStart),
             Act::ShellQuit => self.order(Order::ShellQuit),
             Act::ShellSettings => self.order(Order::ShellSettings),
@@ -393,7 +398,6 @@ impl App {
             Act::View { grid } => self.order(Order::Files(Change::Grid(grid))),
             Act::Details(on) => self.order(Order::Files(Change::Details(on))),
             Act::Hidden(on) => self.order(Order::Files(Change::Hidden(on))),
-            Act::FilesEnglish(on) => self.order(Order::Files(Change::English(on))),
             Act::AppsDark(on) => self.order(Order::Look(personal::Value::AppsDark, on)),
             Act::SystemDark(on) => self.order(Order::Look(personal::Value::SystemDark, on)),
             Act::Transparency(on) => self.order(Order::Look(personal::Value::Transparency, on)),
@@ -423,12 +427,6 @@ impl App {
         }
     }
 
-    fn language(&mut self, english: bool) {
-        self.st.lang = if english { Lang::En } else { Lang::Vi };
-        let _ = unsafe { SetWindowTextW(self.h, &HSTRING::from(self.st.t("Cài đặt", "Settings"))) };
-        canvas::keep_language(LANGUAGE, english);
-    }
-
     /// Everything that can have the keyboard, in the order Tab takes it, whether or not it is scrolled into view.
     fn order_of_tab(&self) -> Vec<Act> {
         if self.st.ask {
@@ -439,7 +437,6 @@ impl App {
             all.push(Act::ClearSearch);
         }
         all.extend(Page::ALL.into_iter().map(Act::Page));
-        all.push(Act::Language);
         for b in self.st.blocks() {
             if let Block::Row(r) = b {
                 all.extend(r.acts());

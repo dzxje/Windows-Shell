@@ -86,13 +86,3 @@ pub fn pasted() -> Option<String> {
 pub fn kept(name: &str) -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("WindowsShell").join(name))
 }
-/// Whether English was chosen last time. Vietnamese unless the file says otherwise.
-pub fn kept_english(name: &str) -> bool {
-    kept(name).and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|s| s.trim() == "en")
-}
-pub fn keep_language(name: &str, english: bool) {
-    if let Some(f) = kept(name) {
-        let _ = f.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(f, if english { "en" } else { "vi" });
-    }
-}

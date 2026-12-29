@@ -12,6 +12,7 @@ tasks-core.workspace = true
 smooth-shapes.workspace = true
 window.workspace = true
 smooth-compose.workspace = true
+smooth-platform.workspace = true
 windows.workspace = true
 
 [build-dependencies]

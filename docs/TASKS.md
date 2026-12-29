@@ -14,7 +14,7 @@ where those would be needed. Minimise, zoom and close are three round buttons at
 - Graphics cards come from the performance counters of Windows. A process counts by the busiest part of a card, not by their sum.
 - Only what the open page shows is read.
 - Numbers are read once a second on a worker thread, and not at all while the window is minimised or cannot be seen.
-- No network, no telemetry. The only thing it keeps is the chosen language, in `%LOCALAPPDATA%\WindowsShell\tasks-language.txt`.
+- No network, no telemetry. It keeps nothing. The language is that of Windows.
 
 Keyboard: arrows choose a row, Left and Right close and open a group, Delete ends, Ctrl+F or typing searches, Ctrl+1 to 7 change
 pages, F5 reads again. A right click or Shift+F10 opens the menu of a row; a double click on a process shows it among the details.

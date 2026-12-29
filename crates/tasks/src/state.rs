@@ -95,7 +95,6 @@ pub enum Act {
     Metric(Metric),
     /// Switch the startup entry with this place in the list.
     Startup(usize),
-    Language,
     Elevate,
     Confirm,
     Cancel,
