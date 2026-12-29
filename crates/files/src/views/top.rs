@@ -40,11 +40,23 @@ const DRAG: f32 = 44.0;
 /// The middle of the row of tabs.
 const MIDDLE: f32 = TITLE / 2.0 + 5.0;
 
+/// The narrowest a tab gets, and what is between two.
+const TAB: f32 = 36.0;
+const GAP: f32 = 4.0;
+
+/// The room for tabs: without where they begin, the button for a new one with its margin, and the room to take the window by.
+fn room(width: f32) -> f32 {
+    width - TABS_X - 6.0 - 34.0 - DRAG - lights::WIDTH
+}
 /// The width of each tab.
 pub fn tab_width(width: f32, tabs: usize) -> f32 {
-    // Where they begin, the button for a new tab with its margin, and the room to take the window by.
-    let room = width - TABS_X - 6.0 - 34.0 - DRAG - lights::WIDTH;
-    ((room - 4.0 * (tabs.max(1) - 1) as f32) / tabs.max(1) as f32).clamp(36.0, 178.0)
+    ((room(width) - GAP * (tabs.max(1) - 1) as f32) / tabs.max(1) as f32).clamp(TAB, 178.0)
+}
+/// The tabs there is room for: those around the one that is open. Ctrl+Tab goes on to the others.
+fn shown_tabs(width: f32, tabs: usize, active: usize) -> std::ops::Range<usize> {
+    let fit = (((room(width) + GAP) / (TAB + GAP)) as usize).clamp(1, tabs.max(1));
+    let first = active.saturating_sub(fit / 2).min(tabs.saturating_sub(fit));
+    first..(first + fit).min(tabs)
 }
 
 pub fn paint(ui: &mut Ui, st: &State) {
@@ -73,10 +85,10 @@ fn buttons(ui: &mut Ui, st: &State) {
 
 fn tabs(ui: &mut Ui, st: &State) {
     let words = w(st.lang());
-    let n = st.tabs.len();
-    let tw = tab_width(st.size.0, n);
+    let shown = shown_tabs(st.size.0, st.tabs.len(), st.tabs.active_index());
+    let tw = tab_width(st.size.0, shown.len());
     let mut x = TABS_X;
-    for (i, tab) in st.tabs.all().iter().enumerate() {
+    for (i, tab) in st.tabs.all().iter().enumerate().skip(shown.start).take(shown.len()) {
         let on = i == st.tabs.active_index();
         let r = rect(x, MIDDLE - 16.0, tw, 32.0);
         if on {
@@ -97,7 +109,7 @@ fn tabs(ui: &mut Ui, st: &State) {
             ui.icon(icon::CLOSE, c, 8.0, ui.c.dim);
             ui.spot(c, Act::TabClose(i), &format!("{} {label}", words.close_tab), Some(6.0));
         }
-        x += tw + 4.0;
+        x += tw + GAP;
     }
     ui.icon_button(rect(x + 2.0, MIDDLE - 17.0, 34.0, 34.0), icon::ADD, 13.0, words.new_tab, Act::NewTab, true);
 }
@@ -204,6 +216,20 @@ fn search(ui: &mut Ui, st: &State, r: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn more_tabs_than_there_is_room_for() {
+        let w = crate::app::LEAST.0;
+        for n in 1..=40 {
+            for active in 0..n {
+                let s = shown_tabs(w, n, active);
+                assert!(s.contains(&active) && s.end <= n && (s.len() == n || s.len() >= 7), "{n} {active} {s:?}");
+                let ends = TABS_X + s.len() as f32 * (tab_width(w, s.len()) + GAP) + 2.0 + 34.0;
+                assert!(ends <= w - lights::WIDTH - DRAG + 0.01, "{n} {active}");
+            }
+        }
+        assert_eq!(shown_tabs(1180.0, 5, 4), 0..5);
+    }
 
     #[test]
     fn tabs_leave_room_to_take_the_window_by() {
