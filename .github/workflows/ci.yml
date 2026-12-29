@@ -1,0 +1,182 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTFLAGS: -Dwarnings
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      # actions/checkout makes a SHA-1 repository, and this one uses SHA-256.
+      - name: Get the code
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: check-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked --keep-going
+      - run: cargo test --workspace --locked
+
+  release:
+    runs-on: windows-latest
+    steps:
+      # actions/checkout makes a SHA-1 repository, and this one uses SHA-256.
+      - name: Get the code
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p setup
+      - name: It gives its name, and the earlier one to copies that try it as an update
+        shell: bash
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          test "$(target/release/barely.exe --version | tr -d '\r')" = "Barely $v"
+          cp target/release/barely.exe smooth.new.exe
+          test "$(./smooth.new.exe --version | tr -d '\r')" = "Smooth $v"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-shell-x64
+          path: |
+            target/release/barely.exe
+            target/release/files.exe
+            target/release/tasks.exe
+            target/release/settings.exe
+            target/release/setup.exe
+      # Changes the registry of this throwaway machine, for real. Never run this on a computer you care about.
+      - name: Install, take over folders, undo, uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pkg"
+          Copy-Item target/release/barely.exe, target/release/files.exe, target/release/tasks.exe, target/release/settings.exe, target/release/setup.exe $pkg
+          $dir = "$env:LOCALAPPDATA\Programs\WindowsShell"
+          $classes = 'Software\Classes'
+          $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
+          function Run($exe, [string[]]$options, [int]$expect = 0) {
+            $p = Start-Process -FilePath $exe -ArgumentList $options -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\out.txt"
+            Get-Content "$env:RUNNER_TEMP\out.txt" | Write-Host
+            if ($p.ExitCode -ne $expect) { throw "$exe $options ended with $($p.ExitCode), not $expect" }
+          }
+          # Everything below the three classes that may be touched, as text.
+          function Snapshot {
+            foreach ($k in 'Directory', 'Drive', $winE) {
+              if (Test-Path -LiteralPath "Registry::HKEY_CURRENT_USER\$classes\$k") {
+                reg export "HKCU\$classes\$k" "$env:RUNNER_TEMP\k.reg" /y | Out-Null
+                Get-Content "$env:RUNNER_TEMP\k.reg" -Raw
+              } else { "absent $k" }
+            }
+          }
+          function VerbCommand($class, $verb) {
+            (Get-Item -LiteralPath "Registry::HKEY_CURRENT_USER\$classes\$class\shell\$verb\command").GetValue('')
+          }
+          function Same($a, $b) { if (($a -join "`n") -cne ($b -join "`n")) { Write-Host $a; Write-Host '--- now ---'; Write-Host $b; throw 'The registry is not as it was' } }
+
+          # Something of somebody else's, which has to come back.
+          reg add "HKCU\$classes\Directory\shell" /ve /d cmd /f | Out-Null
+          $before = Snapshot
+
+          Run "$pkg\setup.exe" '--install', '--quiet'
+          Run "$pkg\setup.exe" '--install', '--quiet'
+          foreach ($f in 'barely.exe', 'files.exe', 'tasks.exe', 'settings.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
+          Same $before (Snapshot)
+
+          Run "$dir\files.exe" '--is-default' 1
+          Run "$dir\files.exe" '--make-default'
+          Run "$dir\files.exe" '--is-default'
+          foreach ($c in 'Directory', 'Drive') { if ((VerbCommand $c 'open') -ne "`"$dir\files.exe`" `"%1`"") { throw "$c : $(VerbCommand $c 'open')" } }
+          if ((VerbCommand $winE 'opennewwindow') -ne "`"$dir\files.exe`" --this-pc") { throw 'Win+E' }
+          Run "$dir\files.exe" '--undo-default'
+          Run "$dir\files.exe" '--is-default' 1
+          Same $before (Snapshot)
+
+          # The way back when files.exe is gone.
+          Run "$dir\files.exe" '--make-default'
+          Rename-Item "$dir\files.exe" 'gone.exe'
+          Run "$dir\setup.exe" '--restore', '--quiet'
+          Same $before (Snapshot)
+          Rename-Item "$dir\gone.exe" 'files.exe'
+
+          Run "$pkg\setup.exe" '--install', '--quiet', '--default-files'
+          Run "$pkg\setup.exe" '--uninstall', '--quiet'
+          Same $before (Snapshot)
+          if (Test-Path $dir) { throw "$dir is left: $(Get-ChildItem $dir)" }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsShell') { throw 'The entry is left' }
+          if (Test-Path "$env:LOCALAPPDATA\WindowsShell") { throw 'The record is left' }
+          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk | Where-Object Name -in 'Barely.lnk', 'Windows Shell Files.lnk', 'Tệp.lnk'
+          if ($links) { throw "Shortcuts are left: $links" }
+          reg delete "HKCU\$classes\Directory\shell" /ve /f | Out-Null
+      # The pictures come from the program's own off-screen renderer. Optional: a machine without the graphics parts must not fail the release.
+      - name: Render demo pictures
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path demo | Out-Null
+          $exe = (Resolve-Path 'target/release/barely.exe').Path
+          # Each entry: view, file name, then the options of --render.
+          $renders = @(
+            @('bar', 'bar-dark-vi.png', 'vi', 'scale=2'),
+            @('home', 'home-dark-vi.png', 'vi', 'scale=2'),
+            @('home', 'home-light-vi.png', 'light', 'vi', 'scale=2'),
+            @('quick', 'quick-dark-vi.png', 'vi', 'scale=2'),
+            @('start', 'start-dark-vi.png', 'vi', 'scale=2'),
+            @('clips', 'clips-dark-vi.png', 'vi', 'scale=2'),
+            @('settings-general', 'settings-general-dark-vi.png', 'vi', 'scale=2')
+          )
+          foreach ($r in $renders) {
+            $file = Join-Path 'demo' $r[1]
+            $options = $r[2..($r.Count - 1)]
+            # windows_subsystem program: it prints nothing, so wait for it and check the file instead.
+            $p = Start-Process -FilePath $exe -ArgumentList (@('--render', $r[0], $file) + $options) -Wait -PassThru
+            Write-Host "$($r[0]) -> $($r[1]) (exit $($p.ExitCode))"
+          }
+          $files = (Resolve-Path 'target/release/files.exe').Path
+          foreach ($v in 'list', 'grid', 'menu', 'rename', 'deleted', 'thispc', 'narrow', 'empty', 'error') {
+            foreach ($look in 'dark', 'light') {
+              $file = "demo/files-$v-$look.png"
+              Start-Process -FilePath $files -ArgumentList (@('--render', $v, $file, 'vi', 'scale=2') + $(if ($look -eq 'light') { @('light') } else { @() })) -Wait
+              if (-not (Test-Path $file)) { throw "Missing $file" }
+            }
+          }
+          foreach ($program in @(
+              @('tasks', @('processes', 'performance', 'startup', 'question')),
+              @('settings', @('overview', 'taskbar', 'files', 'look', 'sound', 'system', 'about', 'question', 'search')))) {
+            $exe = (Resolve-Path "target/release/$($program[0]).exe").Path
+            foreach ($v in $program[1]) {
+              foreach ($look in 'dark', 'light') {
+                $file = "demo/$($program[0])-$v-$look.png"
+                Start-Process -FilePath $exe -ArgumentList (@('--render', $v, $file, 'vi', 'scale=2') + $(if ($look -eq 'light') { @('light') } else { @() })) -Wait
+                if (-not (Test-Path $file)) { throw "Missing $file" }
+              }
+            }
+          }
+          $missing = @($renders | Where-Object { -not (Test-Path (Join-Path 'demo' $_[1])) } | ForEach-Object { $_[1] })
+          if ($missing.Count -gt 0) {
+            throw "Missing demo pictures: $($missing -join ', ')"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo
+          path: demo/

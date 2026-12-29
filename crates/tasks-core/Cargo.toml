@@ -1,0 +1,8 @@
+[package]
+name = "tasks-core"
+description = "What the task manager decides without Windows: sorting, grouping, search, histories, formatting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true

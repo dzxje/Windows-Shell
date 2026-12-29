@@ -1,0 +1,81 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # actions/checkout makes a SHA-1 repository, and this one uses SHA-256.
+      - name: Get the code
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - name: The tag, the program and the changelog agree
+        run: |
+          v="${TAG#v}"
+          grep -qx "version = \"$v\"" Cargo.toml
+          awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p setup
+      - name: It says what it should
+        run: test "$(target/release/barely.exe --version | tr -d '\r')" = "Barely ${TAG#v}"
+      - run: mkdir out && cp target/release/{barely.exe,files.exe,tasks.exe,settings.exe,setup.exe} notes.md out && cd out && sha256sum -t barely.exe files.exe tasks.exe settings.exe setup.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out
+          if-no-files-found: error
+
+  # Only this may write, and it runs nothing but the steps below.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # actions/checkout makes a SHA-1 repository, and this one uses SHA-256.
+      - name: Get the code
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - run: sha256sum --check --strict SHA256SUMS.txt
+        working-directory: out
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            out/barely.exe
+            out/files.exe
+            out/tasks.exe
+            out/settings.exe
+            out/setup.exe
+      # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/barely.exe out/files.exe out/tasks.exe out/settings.exe out/setup.exe out/SHA256SUMS.txt --verify-tag --title "Barely ${TAG#v}" --notes-file out/notes.md
