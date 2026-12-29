@@ -144,7 +144,7 @@ impl Perf {
         let (committed, commit_limit, cached, processes, threads, handles) = perf_info();
         let uptime = unsafe { GetTickCount64() } / 1000;
 
-        Reading { cpu, cores, cpu_name: self.cpu_name.clone(), memory_used, memory_total, committed, commit_limit, cached, processes, threads, handles, uptime, disks, nets }
+        Reading { cpu, cores, cpu_name: self.cpu_name.clone(), memory_used, memory_total, committed, commit_limit, cached, processes, threads, handles, uptime, disks, nets, gpus: vec![] }
     }
 
     fn sample_cores(&mut self) {

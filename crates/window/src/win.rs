@@ -29,6 +29,8 @@ pub enum Ev {
     /// With `true` it is the second click of two.
     Press(f32, f32, bool),
     Release(f32, f32),
+    /// The right button was let go.
+    Right(f32, f32),
     /// The mouse was taken away. Also comes just before the `Release` of an ordinary click.
     Lost,
     /// Notches, away from the user is positive.
@@ -303,6 +305,10 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 let _ = ReleaseCapture();
                 let (x, y) = client();
                 send(Ev::Release(x, y));
+            }
+            WM_RBUTTONUP => {
+                let (x, y) = client();
+                send(Ev::Right(x, y));
             }
             WM_CAPTURECHANGED => send(Ev::Lost),
             WM_MOUSEWHEEL => send(Ev::Wheel(high(wp.0 as isize) as f32 / 120.0)),

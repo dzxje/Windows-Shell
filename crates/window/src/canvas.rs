@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use windows::core::{Interface, Result};
 use windows::System::DispatcherQueueController;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HGLOBAL, HWND};
+use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::System::WinRT::*;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
@@ -54,6 +56,29 @@ impl Typed {
             (Some(a), _) => char::decode_utf16([a, c]).next().and_then(|r| r.ok()),
             (None, _) => char::from_u32(c as u32),
         }
+    }
+}
+
+/// The text on the clipboard.
+pub fn pasted() -> Option<String> {
+    const TEXT: u32 = 13;
+    unsafe {
+        OpenClipboard(None).ok()?;
+        let text = GetClipboardData(TEXT).ok().and_then(|h| {
+            let h = HGLOBAL(h.0);
+            let p = GlobalLock(h) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            // Never past what was put there, should the end be missing.
+            let all = std::slice::from_raw_parts(p, GlobalSize(h) / 2);
+            let end = all.iter().position(|&c| c == 0).unwrap_or(all.len());
+            let text = String::from_utf16_lossy(&all[..end]);
+            let _ = GlobalUnlock(h);
+            Some(text)
+        });
+        let _ = CloseClipboard();
+        text
     }
 }
 

@@ -3,13 +3,12 @@ use crate::state::Act;
 use crate::ui::{Ui, SWITCH_W};
 use smooth_compose::Align;
 use smooth_shapes::{rect, Rect};
-use window::chrome;
 
 const ROW_H: f32 = 52.0;
 const ICON_DOC: char = '\u{E7C3}';
 
 pub fn draw(ui: &mut Ui, head: Rect, mut r: Rect) {
-    chrome::heading(ui, head, ui.t("Khởi động cùng Windows", "Startup apps"));
+    super::head::draw(ui, head, ui.t("Khởi động cùng Windows", "Startup apps"), None);
 
     let note = ui.t("Tắt ở đây giống như trong Task Manager của Windows, và luôn bật lại được.", "Switching off works as in the Task Manager of Windows and can always be undone.");
     let note_h = ui.p.height(note, 12.0, 400, r.w).ceil().max(18.0);
