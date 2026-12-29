@@ -50,16 +50,16 @@ pub const WARNING: char = '\u{E7BA}';
 fn colour(kind: Kind) -> Color {
     rgb(match kind {
         Kind::Pdf => 0xff5a52,
-        Kind::Image => 0x1fb89c,
+        Kind::Image => 0x12b5a0,
         Kind::Video => 0x9b6bff,
         Kind::Audio => 0xff5fa2,
-        Kind::Sheet => 0x2aa95c,
+        Kind::Sheet => 0x22b25a,
         Kind::Word => 0x3f86ff,
         Kind::Slides => 0xff8a3d,
-        Kind::Archive => 0xe0a12b,
+        Kind::Archive => 0xb5774a,
         Kind::App => 0x4b9dff,
-        Kind::Code => 0x5a6b85,
-        _ => 0x8a8d98,
+        Kind::Code => 0x6f83a6,
+        _ => 0x949bad,
     })
 }
 
@@ -70,7 +70,8 @@ pub fn file(ui: &Ui, kind: Kind, r: Rect, dim: f32) {
     let at = |x: f32, y: f32, w: f32, h: f32| rect(r.x + x * k, r.y + y * k, w * k, h * k);
     let fade = |c: Color| c.alpha(c.a * dim);
     if kind == Kind::Folder {
-        let (light, deep) = (rgb(0x7cc4ff), rgb(0x3d8bfd));
+        // Yellow stays clear of the blue of a chosen row, and is what a folder has always been in Windows.
+        let (light, deep) = (rgb(0xffd666), rgb(0xf5a623));
         ui.p.fill(at(4.0, 7.0, 19.0, 20.0), 5.0 * k, fade(deep));
         // Its left corner is hidden behind the tab.
         ui.p.fill(at(12.0, 11.0, 32.0, 18.0), 5.0 * k, fade(deep));

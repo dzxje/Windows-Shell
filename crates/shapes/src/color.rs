@@ -148,7 +148,7 @@ pub struct Palette {
 }
 
 /// The sidebar of a dark window.
-const DARK_PANEL: u32 = 0x2b2b30;
+const DARK_PANEL: u32 = 0x313137;
 
 impl Palette {
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
@@ -238,16 +238,16 @@ impl Palette {
         }
         let on_accent = if white { Color::WHITE } else { rgb(0x101014) };
         if dark {
-            let solid = rgb(0x1d1d20);
+            let solid = rgb(0x232327);
             Self {
-                text: rgb(0xf3f3f5),
-                dim: Color::WHITE.alpha(0.62),
-                faint: Color::WHITE.alpha(0.38),
+                text: rgb(0xfafafc),
+                dim: Color::WHITE.alpha(0.76),
+                faint: Color::WHITE.alpha(0.48),
                 card: Color::WHITE.alpha(0.055),
                 panel: rgb(DARK_PANEL),
                 track: Color::WHITE.alpha(0.11),
                 well: Color::WHITE.alpha(0.07),
-                raised: Color::WHITE.alpha(0.13),
+                raised: Color::WHITE.alpha(0.16),
                 glow: Color::WHITE.alpha(0.055),
                 line: Color::WHITE.alpha(0.08),
                 rim: Color::WHITE.alpha(0.13),
@@ -261,7 +261,7 @@ impl Palette {
             let solid = rgb(0xf8f8fa);
             Self {
                 text: rgb(0x1d1d1f),
-                dim: Color::BLACK.alpha(0.60),
+                dim: Color::BLACK.alpha(0.68),
                 faint: Color::BLACK.alpha(0.40),
                 card: Color::WHITE,
                 panel: rgb(0xebebef),
