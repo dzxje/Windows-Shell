@@ -7,8 +7,8 @@ use smooth_shapes::{rect, Rect};
 use tasks_core::list::{Role, Row, Sort};
 use tasks_core::model::Kind;
 use tasks_core::text;
+use window::chrome;
 
-const HEAD_H: f32 = 44.0;
 const BAR_H: f32 = 30.0;
 const COL_HEAD_H: f32 = 28.0;
 const COL_TOTAL_H: f32 = 18.0;
@@ -37,10 +37,9 @@ fn split_cols(mut r: Rect, show_disk: bool) -> Cols {
     Cols { name: r, cpu, mem, disk }
 }
 
-pub fn draw(ui: &mut Ui, mut r: Rect) {
+pub fn draw(ui: &mut Ui, head: Rect, mut r: Rect) {
     let show_disk = r.w >= DISK_MIN_W;
-    draw_head(ui, r.cut_top(HEAD_H));
-    r.cut_top(8.0);
+    draw_head(ui, head);
     draw_actions(ui, r.cut_top(BAR_H));
     r.cut_top(10.0);
     draw_headers(ui, r.cut_top(COL_HEAD_H + COL_TOTAL_H), show_disk);
@@ -51,10 +50,10 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
 
 fn draw_head(ui: &mut Ui, mut head: Rect) {
     let title = ui.t("Tiến trình", "Processes");
-    let title_w = ui.p.measure(title, 22.0, 600).ceil() + 1.0;
-    let search_w = (head.w - title_w - 16.0).clamp(0.0, 280.0);
+    let title_w = ui.p.measure(title, 20.0, 600).ceil() + 1.0;
+    let search_w = (head.w - title_w - 16.0).clamp(0.0, 240.0);
     let title_r = head.cut_left(title_w.min(head.w));
-    ui.text(title, title_r, 22.0, 600, ui.pal.text, Align::Left);
+    chrome::heading(ui, title_r, title);
 
     if search_w < 80.0 {
         return;
@@ -219,7 +218,7 @@ fn section_count(rows: &[Row], idx: usize) -> usize {
 }
 
 fn heat_alpha(frac: f32) -> Option<f32> {
-    (frac >= 0.02).then(|| frac.clamp(0.0, 1.0) * 0.22)
+    (frac >= 0.12).then(|| frac.clamp(0.0, 1.0) * 0.22)
 }
 
 fn draw_list(ui: &mut Ui, port: Rect, show_disk: bool) {
@@ -236,13 +235,17 @@ fn draw_list(ui: &mut Ui, port: Rect, show_disk: bool) {
 
     ui.clip(port);
     let mut y = port.y - st.scroll;
+    let mut section = 0;
     for (idx, row) in st.rows.iter().enumerate() {
         let h = row_height(row);
+        if matches!(row.role, Role::Section(_)) {
+            section = idx + 1;
+        }
         if y + h > port.y && y < port.bottom() {
             let row_r = rect(port.x, y, port.w, h);
             match &row.role {
                 Role::Section(kind) => draw_section(ui, row_r, *kind, section_count(&st.rows, idx)),
-                Role::Group { .. } | Role::Process => draw_row(ui, row_r, row, show_disk, idx % 2 == 1),
+                Role::Group { .. } | Role::Process => draw_row(ui, row_r, row, show_disk, (idx - section.min(idx)) % 2 == 1),
             }
         }
         y += h;
@@ -349,7 +352,7 @@ fn draw_name_cell(ui: &mut Ui, mut left: Rect, row: &Row, on: Option<Color>) {
         let icon_r = left.cut_left(18.0).center(18.0, 18.0);
         match st.icons.get(&row.path) {
             Some(Some(bmp)) => ui.p.image_fit(bmp, icon_r, 1.0),
-            Some(None) => ui.p.icon('\u{E7C3}', icon_r, 15.0, ui.pal.faint),
+            Some(None) => ui.letter(icon_r, &row.title, 1.0),
             None => {
                 if !row.path.is_empty() && !ui.wanted.contains(&row.path) {
                     ui.wanted.push(row.path.clone());

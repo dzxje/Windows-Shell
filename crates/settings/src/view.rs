@@ -4,7 +4,7 @@ use settings::catalog::Page;
 use settings::page::{self, Act, Block, Choice, Control, Row};
 use smooth_compose::Align;
 use smooth_shapes::{rect, Rect};
-use window::chrome::{self, nav_entry, nav_footer, Question, BAR};
+use window::chrome::{self, nav_entry, nav_footer, Question};
 use window::ui::{Model, Role, SMALL, SWITCH_W};
 
 pub type Ui<'a, 'b> = window::ui::Ui<'a, 'b, State>;
@@ -12,6 +12,7 @@ pub type Ui<'a, 'b> = window::ui::Ui<'a, 'b, State>;
 const PAD: f32 = 16.0;
 const HEADING: f32 = 24.0;
 const SEARCH: f32 = 30.0;
+const SEARCH_W: f32 = 240.0;
 /// How wide the column of a page gets in a wide window.
 const COLUMN: f32 = 660.0;
 /// Room kept free for the scroll bar.
@@ -28,22 +29,20 @@ pub fn draw(ui: &mut Ui, blocks: &[Block]) -> Layout {
     let area = ui.p.area();
     chrome::background(ui);
 
-    let mut rest = area;
+    chrome::title_bar(ui, st.maximized, !st.inactive, [Act::Minimize, Act::Maximize, Act::Close]);
     let title = ui.t("Cài đặt", "Settings");
-    chrome::title_bar(ui, rest.cut_top(BAR), title, st.maximized, !st.inactive, [Act::Minimize, Act::Maximize, Act::Close]);
+    let entries = chrome::sidebar(ui, title);
+    nav(ui, entries, chrome::nav_width(area.w).1);
 
-    let (nav_w, compact) = chrome::nav_width(area.w);
-    let entries = chrome::sidebar(ui, rest.cut_left(nav_w), title, compact);
-    nav(ui, entries, compact);
-
-    let room = rect(rest.x + 20.0, rest.y + 8.0, (rest.w - 40.0).max(0.0), (rest.h - 24.0).max(0.0));
+    let (mut head, room) = chrome::page_room(area);
     let column = (room.w - SCROLL_PAD).clamp(0.0, COLUMN);
-    let mut page = rect(room.x + ((room.w - column) / 2.0).floor().max(0.0), room.y, (column + SCROLL_PAD).min(room.w), room.h);
-    search_field(ui, page.cut_top(SEARCH));
-    page.cut_top(12.0);
+    let page = rect(room.x + ((room.w - column) / 2.0).floor().max(0.0), room.y, (column + SCROLL_PAD).min(room.w), room.h);
+    let search = head.cut_right((head.w * 0.5).min(SEARCH_W));
+    search_field(ui, rect(search.x, search.cy() - SEARCH / 2.0, search.w, SEARCH));
+    head.cut_right(12.0);
+    head.cut_left(page.x - head.x);
     let heading = if st.query.trim().is_empty() { st.page.names()[usize::from(!ui.st.vi())] } else { ui.t("Kết quả tìm kiếm", "Search results") };
-    ui.text(heading, page.cut_top(36.0), 22.0, 600, ui.pal.text, Align::Left);
-    page.cut_top(8.0);
+    chrome::heading(ui, head, heading);
     // The bar for scrolling stays at the edge of the window, not of the column.
     let layout = content(ui, page, blocks, room.right() + 8.0);
 
@@ -77,7 +76,6 @@ fn nav(ui: &mut Ui, mut nav: Rect, compact: bool) {
 
 fn search_field(ui: &mut Ui, r: Rect) {
     let st = ui.st;
-    let r = rect(r.x, r.y, r.w.min(460.0), r.h);
     ui.p.fill(r, SMALL, ui.pal.well);
     if st.typing {
         ui.p.stroke(r, SMALL, 1.5, ui.pal.accent);

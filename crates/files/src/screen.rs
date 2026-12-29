@@ -334,7 +334,7 @@ impl Screen {
     fn scrollbar(&self, body: Rect, flow: &Flow, scroll: f32) -> Result<()> {
         let Some((top, len)) = thumb(scroll, flow.height, body.h, body.h - 8.0) else { return self.thumb.SetIsVisible(false) };
         let k = self.scale;
-        self.thumb.SetOffset(v3(((body.right() - 6.0) * k).round(), ((body.y + 4.0 + top) * k).round()))?;
+        self.thumb.SetOffset(v3(((body.right() - 4.0) * k).round(), ((body.y + 4.0 + top) * k).round()))?;
         self.thumb.SetSize(v2((3.0 * k).round().max(2.0), (len * k).round()))?;
         self.thumb.SetIsVisible(true)
     }

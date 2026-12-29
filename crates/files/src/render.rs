@@ -21,7 +21,7 @@ use windows::Win32::System::WinRT::*;
 /// The room of wallpaper around the window.
 const AROUND: f32 = 40.0;
 
-pub const VIEWS: &str = "list grid menu rename deleted thispc narrow empty error";
+pub const VIEWS: &str = "list grid menu rename deleted thispc details narrow empty error";
 
 fn scene(view: &str, lang: Lang, look: Look) -> Option<State> {
     let size = if view == "narrow" { (726.0, 720.0) } else { (1180.0, 720.0) };
@@ -49,6 +49,10 @@ fn scene(view: &str, lang: Lang, look: Look) -> Option<State> {
             select(&mut st, &three[..1]);
             let items = menus::context(&st, true);
             st.menu = Some(Menu { items, at: (470.0, 210.0), width: 232.0, focus: Some(0) });
+        }
+        "details" => {
+            st.config.details = true;
+            select(&mut st, &three[..1]);
         }
         "rename" => {
             select(&mut st, &["Kế hoạch ra mắt.docx"]);
@@ -113,7 +117,7 @@ fn window(p: &mut Painter, st: &State) {
     pane(p, body, &|ui| views::list::rows(ui, st, &flow, body.w, 0.0, body.h));
     p.unclip();
     if let Some((top, len)) = thumb(0.0, flow.height, body.h, body.h - 8.0) {
-        p.fill(rect(body.right() - 6.0, body.y + 4.0 + top, 3.0, len), 1.5, c.text.alpha(0.24));
+        p.fill(rect(body.right() - 4.0, body.y + 4.0 + top, 3.0, len), 1.5, c.text.alpha(0.24));
     }
     if let Some(d) = panes.details {
         pane(p, d, &|ui| views::details::paint(ui, st, d.w, d.h));
@@ -134,7 +138,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let (mut look, mut lang, mut scale) = (Look::default(), Lang::Vi, 2.0f32);
     for a in rest {
         match a.as_str() {
-            "light" => (look.dark, look.accent) = (false, rgb(0x3b82f6)),
+            "light" => look.dark = false,
             "vi" => lang = Lang::Vi,
             "en" => lang = Lang::En,
             other => scale = other.strip_prefix("scale=").and_then(|s| s.parse().ok()).filter(|s| (0.5..=4.0).contains(s)).ok_or_else(|| Error::new(E_INVALIDARG, format!("unknown: {other}")))?,

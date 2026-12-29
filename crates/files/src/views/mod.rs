@@ -59,6 +59,14 @@ impl<'a, 'p> Ui<'a, 'p> {
             self.p.stroke(r, radius, 1.0, self.c.text);
         }
     }
+    /// The chosen one of a few that lie in a hollow: it stands out of it.
+    pub fn lifted(&self, r: Rect, radius: f32, contrast: bool) {
+        if self.c.dark || contrast {
+            return self.chosen(r, radius, contrast);
+        }
+        self.p.fill(r, radius, Color::WHITE);
+        self.p.stroke(r, radius, 1.0 / self.p.scale, self.c.rim);
+    }
     /// The strong fill of a chosen row. What is on it takes the colour that is returned.
     pub fn picked(&self, r: Rect, radius: f32, contrast: bool) -> Color {
         self.p.fill(r, radius, self.c.accent);
@@ -107,7 +115,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let marked = (focused && preedit.is_none() && from != to).then(|| (x(from), x(to)));
         self.p.clip(a.inset(-1.0, 0.0));
         if let Some((l, r)) = marked {
-            self.p.fill(rect(a.x + l - shift, a.cy() - size * 0.7, r - l, size * 1.4), 2.0, self.c.accent.alpha(0.4));
+            self.p.fill(rect(a.x + l - shift, a.cy() - size * 0.7, r - l, size * 1.4), 2.0, self.c.accent.alpha(if self.c.dark { 0.6 } else { 0.35 }));
         }
         if !shown.is_empty() {
             self.text(&shown, rect(a.x - shift, a.y, a.w + shift + 4000.0, a.h), size, 400, self.c.text);

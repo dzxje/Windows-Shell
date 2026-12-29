@@ -28,7 +28,7 @@ fn tone(ui: &Ui, st: &State, quiet: bool) -> Color {
     match (st.look.contrast, quiet) {
         (true, _) => ui.c.text,
         (_, true) => ui.c.dim,
-        _ => ui.c.accent,
+        _ => ui.c.sign(),
     }
 }
 

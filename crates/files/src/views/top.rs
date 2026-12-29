@@ -108,7 +108,7 @@ fn tabs(ui: &mut Ui, st: &State) {
         let on = i == st.tabs.active_index();
         let r = rect(x, row.y + PAD, tw, TABS_H - 2.0 * PAD);
         if on {
-            ui.chosen(r, 7.0, st.look.contrast);
+            ui.lifted(r, 7.0, st.look.contrast);
         }
         let label = st.title(tab.place());
         let close = tw >= 90.0 || on;
@@ -144,7 +144,7 @@ fn tools(ui: &mut Ui, st: &State) {
             let r = cell(g, i);
             let on = st.view() == view;
             if on {
-                ui.chosen(r, round, st.look.contrast);
+                ui.lifted(r, round, st.look.contrast);
             }
             ui.icon(glyph, r, 13.0, if on { ui.c.text } else { ui.c.dim });
             ui.spot(r, Act::View(view), label, Some(round)).role = Role::Choice(on);
@@ -155,7 +155,7 @@ fn tools(ui: &mut Ui, st: &State) {
     if b.details {
         let r = cell(b.more, 1);
         if st.config.details {
-            ui.chosen(r, round, st.look.contrast);
+            ui.lifted(r, round, st.look.contrast);
         }
         tool(ui, r, icon::PANE, words.details, Act::ToggleDetails, true, round);
     }
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn the_tools_leave_room_for_the_name() {
-        for width in [crate::app::LEAST.0, 620.0, 726.0, 800.0, 1180.0] {
+        for width in [crate::app::LEAST.0, 679.0, 680.0, 726.0, 879.0, 880.0, 980.0, 1180.0] {
             let p = files_core::layout::panes(width, 720.0, false);
             let b = bar(width, p.card.x + 6.0, p.search_w, p.narrow);
             assert!(b.name.w >= 100.0, "{width}: {}", b.name.w);

@@ -5,7 +5,8 @@ use smooth_compose::Align;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 
-pub const BAR: f32 = 44.0;
+/// The row at the top: the name of the page, the search field and the buttons of the window, which is taken by it.
+pub const BAR: f32 = 60.0;
 const NAV_WIDE: f32 = 212.0;
 const NAV_COMPACT: f32 = 66.0;
 /// Between the edge of the window and the sidebar.
@@ -33,24 +34,38 @@ pub fn background<M: Model>(ui: &mut Ui<M>) {
 }
 
 /// The sidebar: a rounded panel as high as the window, with the name of the program on top. Returns where the entries go.
-pub fn sidebar<M: Model>(ui: &mut Ui<M>, col: Rect, title: &str, compact: bool) -> Rect {
-    let panel = rect(EDGE, EDGE, col.w - EDGE, (col.bottom() - 2.0 * EDGE).max(0.0));
+pub fn sidebar<M: Model>(ui: &mut Ui<M>, title: &str) -> Rect {
+    let area = ui.p.area();
+    let (w, compact) = nav_width(area.w);
+    let panel = rect(EDGE, EDGE, w - EDGE, (area.h - 2.0 * EDGE).max(0.0));
     ui.p.fill(panel, ui::RADIUS, ui.pal.panel);
     ui.p.stroke(panel, ui::RADIUS, if ui.st.look().contrast { 1.0 } else { ui.hair() }, ui.pal.rim);
+    let mut inner = panel.inset(8.0, 8.0);
     if !compact {
-        ui.text(title, rect(panel.x + 20.0, panel.y + 10.0, panel.w - 32.0, 26.0), 16.0, 600, ui.pal.text, Align::Left);
+        let name = inner.cut_top(38.0);
+        ui.text(title, rect(name.x + 12.0, name.y, name.w - 24.0, 32.0), 16.0, 600, ui.pal.text, Align::Left);
     }
-    rect(panel.x + 8.0, BAR + 8.0, panel.w - 16.0, (panel.bottom() - 8.0 - BAR - 8.0).max(0.0))
+    inner
 }
 
-/// The three buttons at the right and the name of the program in the middle, unless the sidebar shows it. `acts` are minimise, maximise and close.
-pub fn title_bar<M: Model>(ui: &mut Ui<M>, bar: Rect, title: &str, maximized: bool, active: bool, acts: [M::Act; 3]) {
-    let [minimize, maximize, shut] = acts;
-    if nav_width(bar.w).1 {
-        let name = bar.inset(lights::WIDTH + 8.0, 0.0);
-        ui.text(title, name, 13.0, 600, ui.pal.text, Align::Center);
-    }
+/// The part of the top row that belongs to the page, and the room under it.
+pub fn page_room(area: Rect) -> (Rect, Rect) {
+    let x = nav_width(area.w).0 + 20.0;
+    let head = rect(x, BAR / 2.0 - 16.0, (area.w - lights::WIDTH - 10.0 - x).max(0.0), 32.0);
+    let top = BAR + 6.0;
+    (head, rect(x, top, (area.w - 20.0 - x).max(0.0), (area.h - top - EDGE).max(0.0)))
+}
 
+/// The name of a page.
+pub fn heading<M: Model>(ui: &Ui<M>, r: Rect, name: &str) {
+    ui.text(name, r, 20.0, 600, ui.pal.text, Align::Left);
+}
+
+/// The three buttons at the right. `acts` are minimise, maximise and close.
+pub fn title_bar<M: Model>(ui: &mut Ui<M>, maximized: bool, active: bool, acts: [M::Act; 3]) {
+    let area = ui.p.area();
+    let bar = rect(0.0, 0.0, area.w, BAR);
+    let [minimize, maximize, shut] = acts;
     let cy = bar.cy();
     let close_name = ui.t("Đóng", "Close");
     let min_name = ui.t("Thu nhỏ", "Minimize");
@@ -72,7 +87,7 @@ pub fn nav_entry<M: Model>(ui: &mut Ui<M>, r: Rect, icon: char, label: &str, act
         ui.glow(r, ui::SMALL, &act);
     }
     let ink = ui.pal.text;
-    let tone = if ui.st.look().contrast { ink } else { ui.pal.accent };
+    let tone = if ui.st.look().contrast { ink } else { ui.pal.sign() };
     if compact {
         ui.p.icon(icon, r, 16.0, tone);
     } else {
@@ -104,6 +119,15 @@ pub fn nav_footer<M: Model>(ui: &mut Ui<M>, r: Rect, icon: char, label: &str, ac
     ui.spot(r, ui::SMALL, act, label);
 }
 
+/// What a thing that floats over the page is filled with.
+fn floor<M: Model>(ui: &Ui<M>) -> Color {
+    if ui.pal.dark || ui.st.look().contrast {
+        ui.pal.panel
+    } else {
+        Color::WHITE
+    }
+}
+
 /// A short message at the bottom.
 pub fn note<M: Model>(ui: &Ui<M>, note: &str) {
     let area = ui.p.area();
@@ -111,7 +135,7 @@ pub fn note<M: Model>(ui: &Ui<M>, note: &str) {
     let w = (ui.p.measure(note, 13.0, 400) + 32.0).ceil().min(max_w);
     let pill = rect(area.cx() - w / 2.0, area.bottom() - 56.0, w, 36.0);
     ui.shadow(pill, 18.0);
-    ui.p.fill(pill, 18.0, ui.pal.solid);
+    ui.p.fill(pill, 18.0, floor(ui));
     ui.p.stroke(pill, 18.0, 1.0, ui.pal.line);
     ui.text(note, pill.inset(16.0, 0.0), 13.0, 400, ui.pal.text, Align::Center);
 }
@@ -143,7 +167,7 @@ pub fn question<M: Model>(ui: &mut Ui<M>, q: Question<M::Act>) {
     let card = area.center(card_w, card_h);
 
     ui.shadow(card, 14.0);
-    ui.p.fill(card, 14.0, ui.pal.solid);
+    ui.p.fill(card, 14.0, floor(ui));
     ui.p.stroke(card, 14.0, 1.0, ui.pal.line);
 
     ui.spot_as(card, 14.0, q.stay, &format!("{} {}", q.head, q.body), Role::Text);

@@ -1,5 +1,5 @@
 //! The folder: the headings of the columns, the rows or tiles, and what is said when there are none.
-use super::{icon, pop, Ui};
+use super::{icon, Ui};
 use crate::os::icons::{has_own_icon, Size, Want};
 use crate::os::read::ReadError;
 use crate::state::{Act, Field, State};
@@ -198,11 +198,15 @@ fn line_row(ui: &mut Ui, st: &State, row: usize, r: Rect, renaming: bool, joined
     let folder = st.folder();
     let Some(e) = folder.entry(row) else { return };
     let (on, focused, dim) = state_of(st, row);
-    if on || renaming {
+    if renaming {
+        ui.chosen(r, 8.0, st.look.contrast);
+    } else if on {
         run_fill(ui, st.look.contrast, r, joined);
     } else {
         // Every other row a shade apart, so that the eye finds the date of a name far to the left of it.
-        if row % 2 == 1 {
+        // Counted from the heading above, so that every group starts alike.
+        let start = folder.groups.iter().rfind(|g| g.rows.start <= row).map_or(0, |g| g.rows.start);
+        if (row - start) % 2 == 1 {
             ui.p.fill(r, 8.0, ui.c.text.alpha(0.03));
         }
         if focused {
@@ -253,15 +257,15 @@ fn drive(ui: &mut Ui, st: &State, row: usize, r: Rect) {
     } else if focused {
         ui.p.stroke(r, 8.0, 1.0, ui.c.rim);
     }
-    ui.icon(icon::DRIVE, rect(r.x + 12.0, r.y, 30.0, r.h), 24.0, ui.c.accent);
+    ui.icon(icon::DRIVE, rect(r.x + 12.0, r.y, 30.0, r.h), 24.0, ui.c.sign());
     let x = r.x + 56.0;
     let w = (r.w - 72.0).clamp(0.0, 360.0);
-    ui.text(&st.drive_name(d), rect(x, r.y + 5.0, w, 18.0), 13.0, 500, ui.c.text);
+    ui.text(&st.drive_name(d), rect(x, r.y + 8.0, w, 18.0), 13.0, 500, ui.c.text);
     if let Some((free, total)) = d.free.zip(d.total) {
-        ui.p.fill(rect(x, r.y + 27.0, w, 4.0), 2.0, ui.c.track);
-        ui.p.fill(rect(x, r.y + 27.0, w * f32::from(percent(total.saturating_sub(free), total)) / 100.0, 4.0), 2.0, ui.c.accent);
+        ui.p.fill(rect(x, r.y + 31.0, w, 4.0), 2.0, ui.c.track);
+        ui.p.fill(rect(x, r.y + 31.0, w * f32::from(percent(total.saturating_sub(free), total)) / 100.0, 4.0), 2.0, ui.c.accent);
         let dec = crate::look::decimal(st.lang());
-        ui.text(&format!("{} {} / {}", words.free, size(free, dec), size(total, dec)), rect(x, r.y + 34.0, w, 16.0), 12.0, 400, ui.c.dim);
+        ui.text(&format!("{} {} / {}", words.free, size(free, dec), size(total, dec)), rect(x, r.y + 39.0, w, 16.0), 12.0, 400, ui.c.dim);
     }
 }
 
@@ -311,7 +315,7 @@ pub fn rename_box(st: &State, cell: Rect, grid: bool) -> Rect {
 fn rename(ui: &mut Ui, st: &State, _row: usize, cell: Rect, grid: bool) {
     let Some(r) = &st.rename else { return };
     let b = rename_box(st, cell, grid);
-    ui.p.fill(b, 7.0, pop(&ui.c));
+    ui.p.fill(b, 7.0, ui.c.solid);
     ui.p.stroke(b, 7.0, 1.5, if r.error.is_some() { ui.c.bad } else { ui.c.accent });
     ui.spot(b, Act::RenameField, "", None);
     ui.field(b.inset(8.0, 0.0), &r.field, st.field == Some(Field::Rename), "", 13.0);

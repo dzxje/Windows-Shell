@@ -147,6 +147,9 @@ pub struct Palette {
     pub bad: Color,
 }
 
+/// The sidebar of a dark window.
+const DARK_PANEL: u32 = 0x2b2b30;
+
 impl Palette {
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
@@ -207,14 +210,31 @@ impl Palette {
             }
         }
     }
+    /// The accent for thin signs in a sidebar: a little lighter in the dark, where thin lines look darker than a filled box.
+    pub fn sign(&self) -> Color {
+        let (h, s, mut l) = self.accent.hsl();
+        while self.dark && l < 0.95 && Color::from_hsl(h, s, l).contrast(self.panel) < 4.6 {
+            l += 0.01;
+        }
+        Color::from_hsl(h, s, l)
+    }
     /// For windows that stay open and are read, not glass over the wallpaper: plain greys in clear steps, and one strong colour.
     pub fn window(dark: bool, accent: Color) -> Self {
         let glass = Self::new(dark, accent, 0.9);
-        // White on the accent as long as the colour can carry it. Yellow and the like keep dark text.
-        let mut accent = glass.accent;
+        // As bright as Windows has it, only lighter where the sidebar would swallow it. Mixing in white or black makes a
+        // colour dull, so only its lightness changes.
+        let shade = |c: Color, by: f32| {
+            let (h, s, l) = c.hsl();
+            Color::from_hsl(h, s, (l + by).clamp(0.0, 1.0))
+        };
+        let mut accent = if dark { accent } else { glass.accent };
+        while dark && accent.contrast(rgb(DARK_PANEL)) < 3.1 {
+            accent = shade(accent, 0.01);
+        }
+        // White on it as long as it can carry that. Yellow and the like keep dark text.
         let white = accent.contrast(Color::WHITE) >= 2.4;
         while white && accent.contrast(Color::WHITE) < 3.6 {
-            accent = accent.mix(Color::BLACK, 0.04);
+            accent = shade(accent, -0.01);
         }
         let on_accent = if white { Color::WHITE } else { rgb(0x101014) };
         if dark {
@@ -224,7 +244,7 @@ impl Palette {
                 dim: Color::WHITE.alpha(0.62),
                 faint: Color::WHITE.alpha(0.38),
                 card: Color::WHITE.alpha(0.055),
-                panel: rgb(0x2b2b30),
+                panel: rgb(DARK_PANEL),
                 track: Color::WHITE.alpha(0.11),
                 well: Color::WHITE.alpha(0.07),
                 raised: Color::WHITE.alpha(0.13),
@@ -294,7 +314,7 @@ mod tests {
         for h in (0..360).step_by(15) {
             for dark in [true, false] {
                 let p = Palette::new(dark, vivid(Color::from_hsl(h as f32, 0.9, 0.4)), 0.7);
-                let q = Palette::window(dark, readable(Color::from_hsl(h as f32, 0.9, 0.4)));
+                let q = Palette::window(dark, Color::from_hsl(h as f32, 0.9, 0.4));
                 assert!(q.text.contrast(q.solid) > 7.0 && q.text.contrast(q.panel) > 7.0);
                 assert!(q.on_accent.contrast(q.accent) > 3.5, "hue {h} dark {dark}: {}", q.on_accent.contrast(q.accent));
                 assert!(q.accent.contrast(q.solid) > 2.8, "hue {h} dark {dark}: {}", q.accent.contrast(q.solid));

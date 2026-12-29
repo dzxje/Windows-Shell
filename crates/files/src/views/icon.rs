@@ -72,8 +72,8 @@ pub fn file(ui: &Ui, kind: Kind, r: Rect, dim: f32) {
     if kind == Kind::Folder {
         let (light, deep) = (rgb(0x7cc4ff), rgb(0x3d8bfd));
         ui.p.fill(at(4.0, 7.0, 19.0, 20.0), 5.0 * k, fade(deep));
-        ui.p.fill(at(20.0, 11.0, 24.0, 16.0), 5.0 * k, fade(deep));
-        ui.p.fill(at(16.0, 11.0, 12.0, 16.0), 0.0, fade(deep));
+        // Its left corner is hidden behind the tab.
+        ui.p.fill(at(12.0, 11.0, 32.0, 18.0), 5.0 * k, fade(deep));
         ui.p.fill_gradient(at(4.0, 15.0, 40.0, 26.0), 5.0 * k, &[(0.0, fade(light)), (1.0, fade(deep))], false);
         return;
     }

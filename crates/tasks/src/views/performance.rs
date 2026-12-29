@@ -6,8 +6,8 @@ use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 use tasks_core::history::{self, Ring};
 use tasks_core::text;
+use window::chrome;
 
-const TITLE_H: f32 = 44.0;
 const GAP: f32 = 12.0;
 const CARD_H: f32 = 60.0;
 const CARD_GAP: f32 = 2.0;
@@ -40,10 +40,8 @@ struct Legend<'a> {
     color: Color,
 }
 
-pub fn draw(ui: &mut Ui, mut r: Rect) {
-    let title = r.cut_top(TITLE_H);
-    ui.text(ui.t("Hiệu năng", "Performance"), title, 22.0, 600, ui.pal.text, Align::Left);
-    r.cut_top(4.0);
+pub fn draw(ui: &mut Ui, head: Rect, mut r: Rect) {
+    chrome::heading(ui, head, ui.t("Hiệu năng", "Performance"));
 
     let list_w = if r.w < 620.0 { 150.0 } else { 200.0 };
     let left = r.cut_left(list_w);

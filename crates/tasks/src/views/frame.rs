@@ -1,28 +1,25 @@
 //! Window chrome: background, title bar, navigation column, active page, toast and confirmation modal.
 use crate::state::{Act, Ask, Page};
 use crate::ui::Ui;
-use smooth_shapes::{rect, Rect};
+use smooth_shapes::Rect;
 use tasks_core::text::Lang;
-use window::chrome::{self, nav_entry, nav_footer, Question, BAR};
+use window::chrome::{self, nav_entry, nav_footer, Question};
 
 pub fn draw(ui: &mut Ui) {
     let st = ui.st;
     let area = ui.p.area();
     chrome::background(ui);
 
-    let mut rest = area;
+    chrome::title_bar(ui, st.maximized, !st.inactive, [Act::Minimize, Act::Maximize, Act::Close]);
     let title = ui.t("Tác vụ", "Tasks");
-    chrome::title_bar(ui, rest.cut_top(BAR), title, st.maximized, !st.inactive, [Act::Minimize, Act::Maximize, Act::Close]);
+    let entries = chrome::sidebar(ui, title);
+    nav_column(ui, entries, chrome::nav_width(area.w).1);
 
-    let (nav_w, compact) = chrome::nav_width(area.w);
-    let entries = chrome::sidebar(ui, rest.cut_left(nav_w), title, compact);
-    nav_column(ui, entries, compact);
-
-    let page_r = rect(rest.x + 20.0, rest.y + 8.0, (rest.w - 40.0).max(0.0), (rest.h - 24.0).max(0.0));
+    let (head, page) = chrome::page_room(area);
     match st.page {
-        Page::Processes => super::processes::draw(ui, page_r),
-        Page::Performance => super::performance::draw(ui, page_r),
-        Page::Startup => super::startup::draw(ui, page_r),
+        Page::Processes => super::processes::draw(ui, head, page),
+        Page::Performance => super::performance::draw(ui, head, page),
+        Page::Startup => super::startup::draw(ui, head, page),
     }
 
     if let Some(note) = st.note.as_deref() {

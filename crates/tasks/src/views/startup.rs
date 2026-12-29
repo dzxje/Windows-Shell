@@ -3,14 +3,13 @@ use crate::state::Act;
 use crate::ui::{Ui, SWITCH_W};
 use smooth_compose::Align;
 use smooth_shapes::{rect, Rect};
+use window::chrome;
 
-const TITLE_H: f32 = 44.0;
 const ROW_H: f32 = 52.0;
 const ICON_DOC: char = '\u{E7C3}';
 
-pub fn draw(ui: &mut Ui, mut r: Rect) {
-    let title = r.cut_top(TITLE_H);
-    ui.text(ui.t("Khởi động cùng Windows", "Startup apps"), title, 22.0, 600, ui.pal.text, Align::Left);
+pub fn draw(ui: &mut Ui, head: Rect, mut r: Rect) {
+    chrome::heading(ui, head, ui.t("Khởi động cùng Windows", "Startup apps"));
 
     let note = ui.t("Tắt ở đây giống như trong Task Manager của Windows, và luôn bật lại được.", "Switching off works as in the Task Manager of Windows and can always be undone.");
     let note_h = ui.p.height(note, 12.0, 400, r.w).ceil().max(18.0);
@@ -66,7 +65,7 @@ pub fn draw(ui: &mut Ui, mut r: Rect) {
 
         match icon {
             Some(Some(bmp)) => ui.p.image_fit(&bmp, icon_r, if enabled { 1.0 } else { 0.45 }),
-            Some(None) => ui.p.icon(ICON_DOC, icon_r, 20.0, ui.pal.faint),
+            Some(None) => ui.letter(icon_r, &title, if enabled { 1.0 } else { 0.45 }),
             None => {
                 if !path.is_empty() && !ui.wanted.contains(&path) {
                     ui.wanted.push(path);

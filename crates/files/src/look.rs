@@ -1,7 +1,7 @@
 //! What Windows says about looks and time, and the small files the window keeps about itself.
 use files_core::tabs::View;
 use files_core::text::{Civil, Lang};
-use smooth_shapes::color::{readable, rgb, Color};
+use smooth_shapes::color::{rgb, Color};
 use std::path::PathBuf;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -24,7 +24,7 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { dark: true, solid: false, animations: true, accent: rgb(0xf472b6), contrast: false }
+        Look { dark: true, solid: false, animations: true, accent: rgb(0x0078d4), contrast: false }
     }
 }
 
@@ -46,7 +46,7 @@ pub fn read() -> Look {
         (high, saver, GetSystemMetrics(SM_REMOTESESSION) != 0)
     };
     // Kept as 0xaabbggrr.
-    let accent = reg_u32(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(Look::default().accent, |c| readable(rgb(c.swap_bytes() >> 8)));
+    let accent = reg_u32(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(Look::default().accent, |c| rgb(c.swap_bytes() >> 8));
     Look {
         dark: reg_u32(PERSONAL, w!("AppsUseLightTheme")) != Some(1),
         solid: reg_u32(PERSONAL, w!("EnableTransparency")) == Some(0) || high || saver || remote,
