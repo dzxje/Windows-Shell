@@ -1,5 +1,9 @@
 //! The patches. Windows' own calls come back here in the middle of others, so they only note what happened; `work` does the rest,
-//! one thing after the other. This thread must never wait: a patch belongs to its window, and Windows ties the two threads' input.
+//! one thing after the other.
+//!
+//! A patch is a window of its own and only follows the other one. It must not be owned by it, though that would keep it in place for
+//! free: Windows then ties the keyboard and the pointer of both together, and through us those of all programs. When one of them
+//! hung, a click on another took seconds to get there.
 use buttons::{name_of, paint, skips, Kind, Look, HOST, OURS, SKIP_FILE};
 use smooth_platform::util;
 use std::cell::{Cell, RefCell};
@@ -97,6 +101,10 @@ struct Patch {
     /// There are buttons to lay it over: not in full screen, for one.
     wanted: bool,
     looks: usize,
+    /// How often it was put in its place, since when.
+    raised: (Instant, u32),
+    /// While its window is moved by the patch: from the pointer to its corner.
+    taken: Option<(i32, i32)>,
     painted: Option<(Vec<u32>, Look, i32)>,
 }
 
@@ -180,7 +188,6 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         MEASURED => push(Ev::Measured(me, (w.0 & 1 != 0, (w.0 >> 1) as u32), Area { left: l.0 as i32, bottom: (l.0 >> 32) as i32 })),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_THEMECHANGED => push(Ev::Settings),
-        // Should Windows take it along with the window it belongs to.
         WM_NCDESTROY => push(Ev::Dead(me)),
         _ => return DefWindowProcW(h, m, w, l),
     }
@@ -215,9 +222,7 @@ fn menu(h: HWND) -> bool {
         let _ = DestroyMenu(m);
         // The menu needed the keyboard; it goes back to the window we belong to.
         if GetForegroundWindow() == h {
-            if let Ok(t) = GetWindow(h, GW_OWNER) {
-                let _ = SetForegroundWindow(t);
-            }
+            let _ = SetForegroundWindow(hwnd(GetWindowLongPtrW(h, GWLP_USERDATA)));
         }
         chosen.0 == 1
     }
@@ -343,6 +348,9 @@ impl State {
                         p.look.front = t == h;
                         p.look_soon();
                         p.show();
+                        if p.shown {
+                            p.raise();
+                        }
                     }
                 }
             }
@@ -353,7 +361,7 @@ impl State {
                 for t in gone {
                     self.forget(t);
                 }
-                self.patches.values().filter(|p| p.shown && !p.above()).for_each(Patch::raise);
+                self.patches.values_mut().filter(|p| p.shown).for_each(Patch::raise);
             }
             Ev::Settings => {
                 self.contrast = contrast();
@@ -452,6 +460,8 @@ impl State {
             shown: false,
             wanted: false,
             looks: 0,
+            raised: (Instant::now(), 0),
+            taken: None,
             painted: None,
         };
         // At once, so that it is known when the patch is shown for the first time.
@@ -483,7 +493,6 @@ impl State {
                 self.threads.remove(&p.thread);
             }
         }
-        // Windows does not take it along: the two belong to different programs.
         let _ = unsafe { DestroyWindow(hwnd(p.window)) };
     }
 
@@ -511,8 +520,8 @@ fn create(target: HWND) -> Result<HWND> {
     unsafe {
         let module = GetModuleHandleW(None)?;
         let ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        // Belonging to its window it stays right above it, is hidden along with it, and goes when it goes.
-        let h = CreateWindowExW(ex, PATCH, w!(""), WS_POPUP, 0, 0, 1, 1, Some(target), None, Some(module.into()), None)?;
+        let h = CreateWindowExW(ex, PATCH, w!(""), WS_POPUP, 0, 0, 1, 1, None, None, Some(module.into()), None)?;
+        SetWindowLongPtrW(h, GWLP_USERDATA, id(target));
         // Not in the pictures of Win+Tab, and "show desktop" does not see it.
         let on = BOOL(1);
         let _ = DwmSetWindowAttribute(h, DWMWA_EXCLUDED_FROM_PEEK, &on as *const _ as _, 4);
@@ -597,33 +606,42 @@ impl Patch {
             }
         }
         if !std::mem::replace(&mut self.shown, true) {
-            unsafe {
-                let _ = ShowWindow(hwnd(self.window), SW_SHOWNA);
-            }
             self.raise();
         }
     }
 
-    /// Right above its window, wherever that is, also among those that are always on top.
-    fn raise(&self) {
+    /// Shows it right above its window, wherever that is, also among those that are always on top. Nothing if it is there.
+    fn raise(&mut self) {
+        let (me, t) = (hwnd(self.window), hwnd(self.target));
+        let top = |h: HWND| WINDOW_EX_STYLE(unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32).contains(WS_EX_TOPMOST);
         unsafe {
-            let me = hwnd(self.window);
-            let above = GetWindow(hwnd(self.target), GW_HWNDPREV).ok().filter(|h| *h != me).unwrap_or(HWND_TOP);
-            let _ = SetWindowPos(me, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-        }
-    }
-    /// Whether it is above its window. A window that is put always on top can pass the patch on its way.
-    fn above(&self) -> bool {
-        let mut h = hwnd(self.target);
-        // The order may change while we look, so this has an end.
-        for _ in 0..1000 {
-            match unsafe { GetWindow(h, GW_HWNDPREV) } {
-                Ok(p) if id(p) == self.window => return true,
-                Ok(p) => h = p,
-                Err(_) => return false,
+            let before = GetWindow(t, GW_HWNDPREV).ok();
+            if before == Some(me) && top(me) == top(t) && IsWindowVisible(me).as_bool() {
+                return;
             }
+            // Should another program want the very same place, one of us has to give in.
+            let now = Instant::now();
+            if now - self.raised.0 > Duration::from_secs(1) {
+                self.raised = (now, 0);
+            }
+            self.raised.1 += 1;
+            if self.raised.1 > 30 {
+                return;
+            }
+            let how = SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            if top(me) != top(t) {
+                let _ = SetWindowPos(me, Some(if top(t) { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, how);
+            }
+            // Behind one that is always on top it would become one too, so the first of the others goes to the top of these.
+            let above = GetWindow(t, GW_HWNDPREV).ok().filter(|b| *b == me || top(*b) == top(t));
+            let (above, stay) = match above {
+                Some(b) if b == me => (HWND_TOP, SWP_NOZORDER),
+                Some(b) => (b, SET_WINDOW_POS_FLAGS(0)),
+                None if top(t) => (HWND_TOPMOST, SET_WINDOW_POS_FLAGS(0)),
+                None => (HWND_TOP, SET_WINDOW_POS_FLAGS(0)),
+            };
+            let _ = SetWindowPos(me, Some(above), 0, 0, 0, 0, how | stay);
         }
-        true
     }
 
     fn look_soon(&mut self) {
@@ -664,6 +682,9 @@ impl Patch {
     }
 
     fn pointer(&mut self, x: i32) {
+        if let Some(by) = self.taken {
+            return self.carry(by);
+        }
         if !std::mem::replace(&mut self.look.over, true) {
             let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd(self.window), dwHoverTime: 0 };
             let _ = unsafe { TrackMouseEvent(&mut t) };
@@ -673,22 +694,46 @@ impl Patch {
     }
 
     fn down(&mut self, x: i32) {
-        let t = hwnd(self.target);
         self.pressed = self.look.at(x, self.w, self.scale);
         self.look.down = self.pressed;
-        unsafe {
-            if self.pressed.is_some() {
-                SetCapture(hwnd(self.window));
-            } else {
-                // Beside the buttons it is the title bar: the window can be taken there.
-                let _ = SetForegroundWindow(t);
-                let _ = PostMessageW(Some(t), WM_SYSCOMMAND, WPARAM(SC_MOVE as usize | HTCAPTION as usize), LPARAM(0));
-            }
+        if self.pressed.is_some() {
+            unsafe { SetCapture(hwnd(self.window)) };
+        } else {
+            self.take();
         }
         self.show();
     }
 
+    /// Beside the buttons it is the title bar: the window can be taken there. It does not know of a button pressed over us, so we
+    /// move it ourselves.
+    fn take(&mut self) {
+        let t = hwnd(self.target);
+        let (mut r, mut p) = (RECT::default(), POINT::default());
+        unsafe {
+            let _ = SetForegroundWindow(t);
+            if !IsZoomed(t).as_bool() && GetWindowRect(t, &mut r).is_ok() && GetCursorPos(&mut p).is_ok() {
+                self.taken = Some((r.left - p.x, r.top - p.y));
+                SetCapture(hwnd(self.window));
+            }
+        }
+    }
+    fn carry(&mut self, by: (i32, i32)) {
+        let mut p = POINT::default();
+        unsafe {
+            if GetKeyState(VK_LBUTTON.0 as i32) >= 0 {
+                self.taken = None;
+            } else if GetCursorPos(&mut p).is_ok() {
+                // It does this when it gets to it: we do not wait for it.
+                let how = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+                let _ = SetWindowPos(hwnd(self.target), None, p.x + by.0, p.y + by.1, 0, 0, how);
+            }
+        }
+    }
+
     fn up(&mut self, x: i32) {
+        if self.taken.take().is_some() {
+            let _ = unsafe { ReleaseCapture() };
+        }
         let Some(k) = self.pressed.take() else { return };
         self.look.down = None;
         unsafe {

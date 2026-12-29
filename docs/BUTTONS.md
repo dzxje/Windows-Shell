@@ -4,7 +4,7 @@
 switched on in *Settings → Appearance* (*Giao diện*), and then starts with Windows (`HKCU\…\Run`, *Windows Shell Buttons*).
 
 - They stay at the right, where the original ones are: the left corner of browsers and File Explorer has tabs in it. Closing is in the corner.
-- Nothing is loaded into other programs and nothing of their windows is changed. A small window of ours belongs to each of theirs, follows
+- Nothing is loaded into other programs and nothing of their windows is changed. A small window of ours stays right above each of theirs, follows
   it, continues the title bar it sees beside the buttons, and sends on what is pressed (`WM_SYSCOMMAND`). When `buttons.exe` ends, in
   whatever way, the original ones are there again.
 - The right mouse button on them offers to keep the original ones of a program. The list is `%LOCALAPPDATA%\WindowsShell\buttons-skip.txt`,
