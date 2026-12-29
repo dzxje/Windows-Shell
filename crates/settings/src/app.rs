@@ -13,6 +13,7 @@ use smooth_platform::audio;
 use smooth_shapes::Rect;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
+use takeover::Part;
 use window::canvas::{self, Canvas, Typed};
 use window::look::Look;
 use window::ui::Spot;
@@ -376,10 +377,12 @@ impl App {
                 self.st.ask = true;
                 self.st.focus = Some(Act::Cancel);
             }
-            Act::Default(false) | Act::Restore => self.order(Order::Default(false)),
+            Act::Default(false) => self.order(Order::Default(Part::Folders, false)),
+            Act::WinE(on) => self.order(Order::Default(Part::WinE, on)),
+            Act::Restore => self.order(Order::Restore),
             Act::Confirm => {
                 if std::mem::take(&mut self.st.ask) {
-                    self.order(Order::Default(true));
+                    self.order(Order::Default(Part::Folders, true));
                 }
                 self.st.focus = None;
             }

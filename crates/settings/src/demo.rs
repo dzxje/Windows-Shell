@@ -26,6 +26,7 @@ pub fn facts() -> Facts {
             buttons_skip: vec![],
             setup: Some(r"C:\Users\an\AppData\Local\Programs\WindowsShell\setup.exe".into()),
             default: Some(Status::Off),
+            win_e: Some(Status::On),
         }),
         files_config: Some(FilesConfig::default()),
         looks: Some(Looks { apps_dark: true, system_dark: true, transparency: true }),

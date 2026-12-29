@@ -1167,6 +1167,7 @@ impl App {
                 }
                 self.choose(if back { -1 } else { 1 });
             }
+            Key::Files => self.files(),
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
@@ -1187,6 +1188,7 @@ impl App {
             VK_G => "ms-gamebar:",
             VK_I => "ms-settings:",
             VK_P => "DisplaySwitch.exe",
+            VK_E if self.win_e.is_some() => return self.files(),
             VK_E => "explorer.exe",
             VK_R => {
                 self.close(false);
@@ -1200,6 +1202,18 @@ impl App {
         self.close(false);
         util::thread("open", move || {
             util::run(program, "", false);
+        });
+    }
+    /// Win+E, when Tệp has taken it over.
+    fn files(&mut self) {
+        let Some(exe) = self.win_e.clone() else { return };
+        self.close(false);
+        self.expect();
+        util::thread("files", move || {
+            // Moved or removed since: better File Explorer than nothing.
+            if !util::run(&exe, "--this-pc", false) {
+                util::run("explorer.exe", "", false);
+            }
         });
     }
     fn choose(&mut self, by: isize) {

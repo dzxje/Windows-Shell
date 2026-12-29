@@ -252,7 +252,9 @@ fn put(o: &Options, vi: bool) -> Result<Done, String> {
     }
     if o.default_files {
         let files = dir.join("files.exe");
-        takeover::make_default(&files.to_string_lossy())
+        takeover::Part::ALL
+            .into_iter()
+            .try_for_each(|p| takeover::make_default(p, &files.to_string_lossy()))
             .map_err(|e| w.say(&format!("Đã cài xong, nhưng không đặt được Tệp để mở thư mục: {e}"), &format!("Installed, but folders could not be set to open with Files: {e}")))?;
     }
     let shell = dir.join(SHELL);
@@ -272,7 +274,7 @@ fn put(o: &Options, vi: bool) -> Result<Done, String> {
 /// Switches the takeover off and says what was left.
 pub fn restore(vi: bool) -> Result<Done, String> {
     let w = Words(vi);
-    let report = takeover::undo_default().map_err(|e| w.say(&format!("Không khôi phục được cách mở thư mục: {e}"), &format!("The way folders open could not be restored: {e}")))?;
+    let report = takeover::undo_all().map_err(|e| w.say(&format!("Không khôi phục được cách mở thư mục: {e}"), &format!("The way folders open could not be restored: {e}")))?;
     if !report.left.is_empty() {
         let keys = report.left.join("\n");
         return Ok(Done {

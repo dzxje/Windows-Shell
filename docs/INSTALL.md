@@ -24,7 +24,8 @@ settings are left alone and no other is installed.
 ## Opening folders with Tệp
 
 Off until you ask: the box in `setup.exe`, or `files.exe --make-default`. `--undo-default` puts everything back,
-`--is-default` answers with 0 yes, 1 no, 2 partly (3 if it cannot tell).
+`--is-default` answers with 0 yes, 1 no, 2 partly (3 if it cannot tell). These are about folders, drives and Win+E together; in the
+settings, on the page *Tệp*, Win+E has a switch of its own.
 
 All of it is below `HKCU\Software\Classes` (your account only):
 
@@ -39,11 +40,12 @@ All of it is below `HKCU\Software\Classes` (your account only):
 | | `DelegateExecute` | empty |
 | | `WindowsShell` | `takeover` |
 
-Before the first change, what was there is written to `%LOCALAPPDATA%\WindowsShell\before.json`. Undoing puts exactly that
+Before the first change, what was there is written to `%LOCALAPPDATA%\WindowsShell\before.json`, or `before-win-e.json` for Win+E. Undoing puts exactly that
 back. A value that another program has changed since is left as it is, and named.
 
 Control Panel, the Recycle Bin, This PC on the desktop, searches, file dialogs and "Show in folder" stay with File Explorer.
-Some versions of Windows 11 open File Explorer on Win+E whatever the registry says.
+Newer versions of Windows 11 (seen on build 26300) open File Explorer on Win+E whatever the registry says. There Barely answers the
+keys itself and opens what is written here, so it has to be running; in a game Win+E stays with Windows.
 
 `%LOCALAPPDATA%\WindowsShell\handback.txt` is the last place handed back to File Explorer, so that the two cannot hand it to
 each other for ever.

@@ -18,7 +18,7 @@ round buttons at the right; the rows of a section share one box.
 |---|---|
 | Tổng quan | nothing; the computer and the parts of Windows Shell |
 | Thanh tác vụ | starts and quits Barely, opens its settings, starting with Windows (the same registry entry as Barely's own switch) |
-| Tệp | folders and Win+E open with Tệp, after a question (see [INSTALL.md](INSTALL.md)); `config.txt` of Tệp, one line at a time |
+| Tệp | folders open with Tệp, after a question, and Win+E does, each with a switch of its own (see [INSTALL.md](INSTALL.md)); `config.txt` of Tệp, one line at a time |
 | Giao diện | `AppsUseLightTheme`, `SystemUsesLightTheme`, `EnableTransparency` under `HKCU\…\Themes\Personalize`, then `WM_SETTINGCHANGE` "ImmersiveColorSet" |
 | Âm thanh | volume, mute and the output in use |
 | Hệ thống | nothing; opens `ms-settings:` pages, which are not rebuilt here |

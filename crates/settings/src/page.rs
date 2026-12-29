@@ -26,6 +26,8 @@ pub enum Act {
     OpenTasks,
     /// Switching on asks first.
     Default(bool),
+    /// Win+E opens Tệp.
+    WinE(bool),
     Restore,
     View {
         grid: bool,
@@ -70,6 +72,7 @@ impl Act {
             Act::ShellQuit => Act::ShellStart,
             Act::ShellAutostart(on) => Act::ShellAutostart(!on),
             Act::Default(on) => Act::Default(!on),
+            Act::WinE(on) => Act::WinE(!on),
             Act::Details(on) => Act::Details(!on),
             Act::Hidden(on) => Act::Hidden(!on),
             Act::AppsDark(on) => Act::AppsDark(!on),
@@ -225,8 +228,8 @@ impl Build {
     }
     fn default_state(&self, s: Option<Status>) -> String {
         match s {
-            Some(Status::On) => self.t("Bật: thư mục và Win+E mở bằng Tệp", "On: folders and Win+E open with Files"),
-            Some(Status::Off) => self.t("Tắt: thư mục mở như Windows đã đặt", "Off: folders open the way Windows is set"),
+            Some(Status::On) => self.t("Bật: mở bằng Tệp", "On: Files opens"),
+            Some(Status::Off) => self.t("Tắt: mở như Windows đã đặt", "Off: opens the way Windows is set"),
             Some(Status::Partial) => self.t(
                 "Một phần: chỉ có một số khóa trỏ tới Tệp này. Bật lại để làm cho đủ, hoặc bấm Khôi phục.",
                 "Partial: only some keys point to this copy of Files. Switch on to complete it, or press Restore.",
@@ -346,17 +349,21 @@ fn files(b: &mut Build, f: &Facts) {
     b.heading("Mặc định", "Default");
     let p = f.parts.clone().unwrap_or_default();
     let known = f.parts.is_some();
-    let on = p.default == Some(Status::On);
-    // Without files.exe there is nothing to switch to; switching off always works.
-    let able = known && p.default.is_some() && (on || p.files.path.is_some());
-    let sub = if !known {
-        b.reading()
-    } else if p.files.path.is_none() && !on {
-        b.t("Không thấy files.exe.", "files.exe was not found.")
-    } else {
-        b.default_state(p.default)
-    };
-    b.row("files.default", sub, Control::Switch { on, able, act: Act::Default(!on) });
+    for (key, state, act) in [("files.default", p.default, Act::Default as fn(bool) -> Act), ("files.win-e", p.win_e, Act::WinE)] {
+        let on = state == Some(Status::On);
+        // Without files.exe there is nothing to switch to; switching off always works.
+        let able = known && state.is_some() && (on || p.files.path.is_some());
+        let sub = if !known {
+            b.reading()
+        } else if p.files.path.is_none() && !on {
+            b.t("Không thấy files.exe.", "files.exe was not found.")
+        } else if on && key == "files.win-e" && !p.shell_running {
+            b.t("Bật. Trên Windows 11 mới cần Barely đang chạy.", "On. Newer versions of Windows 11 need Barely to be running.")
+        } else {
+            b.default_state(state)
+        };
+        b.row(key, sub, Control::Switch { on, able, act: act(!on) });
+    }
     let sub = b.t("Đặt lại đúng như trước khi bật. Làm được cả khi đang tắt.", "Puts back exactly what was there before. Safe to press when it is off.");
     let button = b.button("Khôi phục", "Restore", Act::Restore, true);
     b.row("files.restore", sub, button);

@@ -304,15 +304,15 @@ fn ask(ui: &mut Ui) {
     let head = ui.t("Mở thư mục bằng Tệp?", "Open folders with Files?").to_string();
     let body = if ui.st.vi() {
         format!(
-            "Chỉ tài khoản này, trong HKCU\\Software\\Classes, ba lệnh sẽ trỏ tới {path}:\n\
-• mở thư mục (Directory)\n• mở ổ đĩa (Drive)\n• phím Win+E\n\n\
+            "Chỉ tài khoản này, trong HKCU\\Software\\Classes, hai lệnh sẽ trỏ tới {path}:\n\
+• mở thư mục (Directory)\n• mở ổ đĩa (Drive)\n\n\
 Giá trị cũ được ghi vào %LOCALAPPDATA%\\WindowsShell\\before.json trước khi đổi. Tắt công tắc hoặc bấm Khôi phục sẽ đặt lại đúng như cũ.\n\n\
 Control Panel, Thùng rác, hộp thoại chọn tệp và “Hiện trong thư mục” vẫn dùng File Explorer."
         )
     } else {
         format!(
-            "For this account only, under HKCU\\Software\\Classes, three commands will point to {path}:\n\
-• opening a folder (Directory)\n• opening a drive (Drive)\n• the Win+E keys\n\n\
+            "For this account only, under HKCU\\Software\\Classes, two commands will point to {path}:\n\
+• opening a folder (Directory)\n• opening a drive (Drive)\n\n\
 What is there now is written to %LOCALAPPDATA%\\WindowsShell\\before.json first. Switching off, or Restore, puts exactly that back.\n\n\
 Control Panel, the Recycle Bin, file dialogs and \"Show in folder\" stay with File Explorer."
         )

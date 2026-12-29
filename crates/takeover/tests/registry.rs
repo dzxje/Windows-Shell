@@ -1,6 +1,6 @@
 //! The real registry, in a key of the test's own. Never the classes of the user.
 #![cfg(windows)]
-use takeover::{disable, enable, status, wanted, Registry, Status, Value, WinRegistry};
+use takeover::{disable, enable, status, wanted, Part, Registry, Status, Value, WinRegistry};
 use windows::core::HSTRING;
 use windows::Win32::System::Registry::{RegDeleteKeyW, RegDeleteTreeW, HKEY_CURRENT_USER};
 
@@ -31,24 +31,28 @@ fn scratch(what: &str) -> Scratch {
 fn on_and_off_in_the_real_registry() {
     let s = scratch("onoff");
     let mut r = WinRegistry::new(&s.key);
-    let journal = s.dir.join("before.json");
+    let journal = |p: Part| s.dir.join(p.journal());
     // Another program's traces, with a type that is not text.
     let number = Value { kind: 4, data: vec![7, 0, 0, 0] };
     let expand = Value { kind: 2, data: Value::text("%x%").data };
     r.set(r"Directory\shell\open\command", "Other", &number).unwrap();
     r.set(r"Directory\shell", "", &expand).unwrap();
 
-    enable(&mut r, &journal, r"C:\x\files.exe").unwrap();
-    assert_eq!(status(&r, &journal, r"C:\x\files.exe").unwrap(), Status::On);
-    for w in wanted(r"C:\x\files.exe") {
+    for p in Part::ALL {
+        enable(p, &mut r, &journal(p), r"C:\x\files.exe").unwrap();
+        assert_eq!(status(p, &r, &journal(p), r"C:\x\files.exe").unwrap(), Status::On);
+    }
+    for w in Part::ALL.into_iter().flat_map(|p| wanted(p, r"C:\x\files.exe")) {
         assert_eq!(r.get(&w.key, &w.name).unwrap(), Some(w.value));
     }
-    assert!(disable(&mut r, &journal).unwrap().left.is_empty());
+    for p in Part::ALL {
+        assert!(disable(p, &mut r, &journal(p)).unwrap().left.is_empty());
+        assert!(!journal(p).exists());
+    }
 
     assert_eq!(r.get(r"Directory\shell", "").unwrap(), Some(expand));
     assert_eq!(r.get(r"Directory\shell\open\command", "Other").unwrap(), Some(number));
     assert_eq!(r.get(r"Directory\shell\open\command", "").unwrap(), None);
     assert!(!r.key_exists("Drive").unwrap());
     assert!(!r.key_exists("CLSID").unwrap());
-    assert!(!journal.exists());
 }

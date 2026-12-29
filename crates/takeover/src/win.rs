@@ -1,12 +1,13 @@
 //! The registry of Windows, and telling Windows that something changed.
-use crate::plan::{self, Error, Registry, Report, Status, Value};
+use crate::plan::{self, Error, Part, Registry, Report, Status, Value};
 use std::io;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, WIN32_ERROR};
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, LPARAM, WIN32_ERROR, WPARAM};
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+use windows::Win32::UI::WindowsAndMessaging::{SendNotifyMessageW, HWND_BROADCAST, WM_SETTINGCHANGE};
 
 const CLASSES: &str = r"Software\Classes";
 
@@ -104,27 +105,38 @@ pub fn data_dir() -> io::Result<PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
     Ok(PathBuf::from(base).join("WindowsShell"))
 }
-pub fn journal_path() -> io::Result<PathBuf> {
-    Ok(data_dir()?.join("before.json"))
+pub fn journal_path(part: Part) -> io::Result<PathBuf> {
+    Ok(data_dir()?.join(part.journal()))
 }
 
 fn changed() {
-    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    unsafe {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+        // Barely looks again at what Win+E is to open.
+        let _ = SendNotifyMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(0));
+    }
 }
 
-/// Makes the program at `exe` open folders, drives and Win+E for this user.
-pub fn make_default(exe: &str) -> Result<(), Error> {
+/// What Win+E is to open, if that is a program of ours that is there. Newer versions of Windows 11 (seen on build 26300) open File
+/// Explorer whatever the registry says, so Barely, which hears the keys first, goes by this.
+pub fn win_e() -> Option<String> {
+    let exe = plan::win_e(&WinRegistry::new(CLASSES))?;
+    std::path::Path::new(&exe).is_file().then_some(exe)
+}
+
+/// Makes the program at `exe` open folders and drives, or Win+E, for this user.
+pub fn make_default(part: Part, exe: &str) -> Result<(), Error> {
     if !std::path::Path::new(exe).is_file() {
         return Err(io::Error::new(io::ErrorKind::NotFound, exe).into());
     }
-    let done = plan::enable(&mut WinRegistry::new(CLASSES), &journal_path()?, exe);
+    let done = plan::enable(part, &mut WinRegistry::new(CLASSES), &journal_path(part)?, exe);
     changed();
     done
 }
 /// Puts back what was there.
-pub fn undo_default() -> Result<Report, Error> {
-    let journal = journal_path()?;
-    let done = plan::disable(&mut WinRegistry::new(CLASSES), &journal);
+pub fn undo_default(part: Part) -> Result<Report, Error> {
+    let journal = journal_path(part)?;
+    let done = plan::disable(part, &mut WinRegistry::new(CLASSES), &journal);
     changed();
     // Only if nothing else is in it.
     if done.is_ok() {
@@ -134,8 +146,15 @@ pub fn undo_default() -> Result<Report, Error> {
     }
     done
 }
-pub fn state(exe: &str) -> Result<Status, Error> {
-    plan::status(&WinRegistry::new(CLASSES), &journal_path()?, exe)
+/// Puts back everything. One that fails does not keep the other from being put back.
+pub fn undo_all() -> Result<Report, Error> {
+    let [a, b] = Part::ALL.map(undo_default);
+    let mut all = a?;
+    all.add(b?);
+    Ok(all)
+}
+pub fn state(part: Part, exe: &str) -> Result<Status, Error> {
+    plan::status(part, &WinRegistry::new(CLASSES), &journal_path(part)?, exe)
 }
 
 /// Hands a command line to File Explorer. The same one twice within three seconds is not handed on again, so that nothing can

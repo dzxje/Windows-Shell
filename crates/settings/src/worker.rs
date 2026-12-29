@@ -20,7 +20,8 @@ pub enum Order {
     ShellSettings,
     Autostart(bool),
     Open(&'static str),
-    Default(bool),
+    Default(takeover::Part, bool),
+    Restore,
     Files(Change),
     Look(personal::Value, bool),
     Buttons(bool),
@@ -125,8 +126,9 @@ fn serve(inbox: Receiver<Order>, to: &Tell) {
                 read(&mut versions);
             }
             Order::Open(exe) => outcome(parts::open(exe)),
-            Order::Default(on) => {
-                match parts::set_default(on) {
+            Order::Default(..) | Order::Restore => {
+                let done = if let Order::Default(part, on) = order { parts::set_default(part, on) } else { parts::restore() };
+                match done {
                     Ok(left) => to.tell(News::Left(left)),
                     Err(e) => outcome(Err(e)),
                 }

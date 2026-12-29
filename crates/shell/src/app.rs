@@ -249,6 +249,8 @@ pub struct App {
     active: bool,
     tray_menu: Option<TrayMenu>,
     passing: Option<Passing>,
+    /// The program that Win+E opens instead of File Explorer.
+    pub win_e: Option<String>,
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
@@ -395,6 +397,7 @@ impl App {
             soft: false,
             before: 0,
             passing: None,
+            win_e: None,
             active: false,
             tray_menu: None,
             covered: vec![],
@@ -1004,6 +1007,9 @@ impl App {
                     self.look();
                     self.restyle();
                     self.wallpaper();
+                }
+                if !self.run.trial && takeover::win_e() != self.win_e {
+                    self.take_keys();
                 }
                 self.after(Tick::Display, 400);
             }
@@ -1690,6 +1696,8 @@ impl App {
     fn take_keys(&mut self) {
         let here = !self.game;
         let [win, alt_tab, volume, clips] = self.run.keys(&self.st.cfg);
+        self.win_e = if self.run.trial { None } else { takeover::win_e() };
+        let files = here && self.win_e.is_some();
         // In a game only what the settings leave to it: Start, and switching between windows.
         let taken = [
             (&keys::WIN, here && win),
@@ -1698,12 +1706,13 @@ impl App {
             (&keys::VOLUME, here && volume),
             (&keys::CLIPS, here && clips),
             (&keys::NOTES, here && !self.run.trial && self.st.cfg.home.notifications),
+            (&keys::FILES, files),
             (&keys::TRAY, here && !self.run.trial && self.st.cfg.general.replace_taskbar),
         ];
         for (key, on) in taken {
             key.store(on, Relaxed);
         }
-        if alt_tab || win || here && (volume || clips) {
+        if alt_tab || win || files || here && (volume || clips) {
             keys::start(self.link.post(Msg::Key));
             self.after(Tick::Keys, 5 * 60_000);
         } else {

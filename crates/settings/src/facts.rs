@@ -37,6 +37,8 @@ pub struct Parts {
     pub setup: Option<String>,
     /// Whether folders open with Tệp; `None` if it cannot be told.
     pub default: Option<Status>,
+    /// Whether Win+E opens it.
+    pub win_e: Option<Status>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

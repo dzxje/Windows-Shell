@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime};
+use takeover::Part;
 use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
@@ -117,7 +118,8 @@ pub fn read(versions: &mut Versions) -> Parts {
         buttons_on: buttons_run(),
         buttons_skip: skip_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| buttons::skips(&t).into_iter().collect()).unwrap_or_default(),
         setup: installed().map(|d| d.join("setup.exe")).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()),
-        default: asked.and_then(|p| takeover::state(&p).ok()),
+        default: asked.as_ref().and_then(|p| takeover::state(Part::Folders, p).ok()),
+        win_e: asked.and_then(|p| takeover::state(Part::WinE, &p).ok()),
     }
 }
 
@@ -257,17 +259,21 @@ pub fn open(exe: &str) -> Done {
     Command::new(&path).spawn().map(drop).map_err(|e| not(e.to_string()))
 }
 
-/// Makes Tệp the program that opens folders, or puts back what was there. The keys that were left alone come back.
-pub fn set_default(on: bool) -> Result<Vec<String>, Failed> {
+/// Everything as it was before Tệp.
+pub fn restore() -> Result<Vec<String>, Failed> {
+    takeover::undo_all().map(|r| r.left).map_err(|e| failed("Không khôi phục được cách mở thư mục", "The way folders open could not be restored", e))
+}
+/// Makes Tệp the program that opens folders, or that Win+E opens, or puts back what was there. The keys that were left alone come back.
+pub fn set_default(part: Part, on: bool) -> Result<Vec<String>, Failed> {
     if on {
         let path = find("files.exe").ok_or_else(|| failed("Không thấy files.exe", "files.exe was not found", ""))?;
-        takeover::make_default(&path).map_err(|e| failed("Không đặt được Tệp làm mặc định", "Files could not be made the default", e))?;
-        if !matches!(takeover::state(&path), Ok(takeover::Status::On)) {
+        takeover::make_default(part, &path).map_err(|e| failed("Không đặt được Tệp làm mặc định", "Files could not be made the default", e))?;
+        if !matches!(takeover::state(part, &path), Ok(takeover::Status::On)) {
             return Err(failed("Windows chưa nhận thay đổi", "The change did not take", ""));
         }
         Ok(vec![])
     } else {
-        let report = takeover::undo_default().map_err(|e| failed("Không khôi phục được cách mở thư mục", "The way folders open could not be restored", e))?;
+        let report = takeover::undo_default(part).map_err(|e| failed("Không khôi phục được cách mở thư mục", "The way folders open could not be restored", e))?;
         Ok(report.left)
     }
 }

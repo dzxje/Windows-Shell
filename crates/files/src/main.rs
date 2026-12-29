@@ -18,7 +18,7 @@ mod win;
 mod words;
 
 use files_core::path::{self, normalize, Place};
-use takeover::Open;
+use takeover::{Open, Part, Status};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 
 const HELP: &str = "files [folder]\nfiles /select,<path>\nfiles --make-default | --undo-default | --is-default\nfiles --render <view> out.png [light] [vi|en] [scale=2]\nfiles --version\nfiles --help";
@@ -51,12 +51,12 @@ fn default_folder_program(what: &str) -> i32 {
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let done: Result<i32, takeover::Error> = (|| match what {
         "--make-default" => {
-            takeover::make_default(&exe)?;
+            Part::ALL.into_iter().try_for_each(|p| takeover::make_default(p, &exe))?;
             println!("Folders now open with Files.");
             Ok(0)
         }
         "--undo-default" => {
-            let report = takeover::undo_default()?;
+            let report = takeover::undo_all()?;
             println!("{}", if report.changed { "Folders open as before." } else { "Nothing to undo." });
             for key in &report.left {
                 println!("Changed by someone else since, left as it is: {key}");
@@ -64,10 +64,10 @@ fn default_folder_program(what: &str) -> i32 {
             Ok(if report.left.is_empty() { 0 } else { 2 })
         }
         _ => {
-            let (text, code) = match takeover::state(&exe)? {
-                takeover::Status::On => ("yes", 0),
-                takeover::Status::Off => ("no", 1),
-                takeover::Status::Partial => ("partly (run --make-default or --undo-default)", 2),
+            let (text, code) = match Status::both([takeover::state(Part::Folders, &exe)?, takeover::state(Part::WinE, &exe)?]) {
+                Status::On => ("yes", 0),
+                Status::Off => ("no", 1),
+                Status::Partial => ("partly (run --make-default or --undo-default)", 2),
             };
             println!("{text}");
             Ok(code)

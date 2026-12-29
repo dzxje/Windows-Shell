@@ -9,6 +9,6 @@ mod plan;
 mod win;
 
 pub use args::{parse, Open};
-pub use plan::{disable, enable, status, wanted, Error, Registry, Report, Status, Value, Wanted, REG_SZ};
+pub use plan::{disable, enable, status, wanted, Error, Part, Registry, Report, Status, Value, Wanted, REG_SZ};
 #[cfg(windows)]
-pub use win::{data_dir, explorer, journal_path, make_default, state, undo_default, WinRegistry};
+pub use win::{data_dir, explorer, journal_path, make_default, state, undo_all, undo_default, win_e, WinRegistry};

@@ -336,6 +336,7 @@ dependencies = [
  "smooth-core",
  "smooth-motion",
  "smooth-platform",
+ "takeover",
  "windows",
  "windows-core",
  "windows-numerics",

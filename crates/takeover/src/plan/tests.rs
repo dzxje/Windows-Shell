@@ -56,6 +56,24 @@ impl Registry for Fake {
     }
 }
 
+/// Both parts, one after the other, as `--make-default` does.
+fn wanted(exe: &str) -> Vec<Wanted> {
+    Part::ALL.into_iter().flat_map(|p| super::wanted(p, exe)).collect()
+}
+fn enable(r: &mut Fake, j: &Journals, exe: &str) -> Result<(), Error> {
+    Part::ALL.into_iter().try_for_each(|p| super::enable(p, r, &j.of(p), exe))
+}
+fn disable(r: &mut Fake, j: &Journals) -> Result<Report, Error> {
+    let mut all = Report::default();
+    for p in Part::ALL {
+        all.add(super::disable(p, r, &j.of(p))?);
+    }
+    Ok(all)
+}
+fn status(r: &Fake, j: &Journals, exe: &str) -> Status {
+    Status::both(Part::ALL.map(|p| super::status(p, r, &j.of(p), exe).unwrap()))
+}
+
 struct Journals(PathBuf);
 impl Journals {
     fn new() -> Journals {
@@ -64,8 +82,11 @@ impl Journals {
         std::fs::create_dir_all(&p).unwrap();
         Journals(p)
     }
-    fn file(&self) -> PathBuf {
-        self.0.join("before.json")
+    fn of(&self, p: Part) -> PathBuf {
+        self.0.join(p.journal())
+    }
+    fn saved(&self) -> Vec<Option<Vec<u8>>> {
+        Part::ALL.iter().map(|p| std::fs::read(self.of(*p)).ok()).collect()
     }
 }
 impl Drop for Journals {
@@ -106,18 +127,18 @@ fn what_is_written_is_exactly_this() {
 fn on_and_off_leaves_nothing_behind() {
     for start in [Fake::default(), used()] {
         let (mut r, j) = (start.clone(), Journals::new());
-        assert_eq!(status(&r, &j.file(), EXE).unwrap(), Status::Off);
-        enable(&mut r, &j.file(), EXE).unwrap();
-        assert_eq!(status(&r, &j.file(), EXE).unwrap(), Status::On);
+        assert_eq!(status(&r, &j, EXE), Status::Off);
+        enable(&mut r, &j, EXE).unwrap();
+        assert_eq!(status(&r, &j, EXE), Status::On);
         // Twice is the same as once.
-        let saved = std::fs::read(j.file()).unwrap();
-        enable(&mut r, &j.file(), EXE).unwrap();
-        assert_eq!(std::fs::read(j.file()).unwrap(), saved);
-        let report = disable(&mut r, &j.file()).unwrap();
+        let saved = j.saved();
+        enable(&mut r, &j, EXE).unwrap();
+        assert_eq!(j.saved(), saved);
+        let report = disable(&mut r, &j).unwrap();
         assert_eq!((report.changed, report.left), (true, vec![]));
         assert_eq!(r.holds(), start.holds());
-        assert!(!j.file().exists());
-        assert_eq!(disable(&mut r, &j.file()).unwrap(), Report::default());
+        assert_eq!(j.saved(), [None, None]);
+        assert_eq!(disable(&mut r, &j).unwrap(), Report::default());
     }
 }
 
@@ -126,31 +147,31 @@ fn interrupted_anywhere_it_can_be_undone_or_finished() {
     for start in [Fake::default(), used()] {
         let mut full = start.clone();
         let j = Journals::new();
-        enable(&mut full, &j.file(), EXE).unwrap();
+        enable(&mut full, &j, EXE).unwrap();
         for n in 0..wanted(EXE).len() as u32 {
             for finish in [false, true] {
                 let (mut r, j) = (start.clone(), Journals::new());
                 r.left = Some(n);
-                assert!(enable(&mut r, &j.file(), EXE).is_err());
+                assert!(enable(&mut r, &j, EXE).is_err());
                 r.left = None;
                 if finish {
-                    enable(&mut r, &j.file(), EXE).unwrap();
+                    enable(&mut r, &j, EXE).unwrap();
                     assert_eq!(r.holds(), full.holds(), "after {n}");
                 }
-                assert!(disable(&mut r, &j.file()).unwrap().left.is_empty(), "after {n}");
+                assert!(disable(&mut r, &j).unwrap().left.is_empty(), "after {n}");
                 assert_eq!(r.holds(), start.holds(), "after {n}");
             }
         }
         // And while switching off.
         for n in 0..30 {
             let (mut r, j) = (start.clone(), Journals::new());
-            enable(&mut r, &j.file(), EXE).unwrap();
+            enable(&mut r, &j, EXE).unwrap();
             r.left = Some(n);
-            let first = disable(&mut r, &j.file());
+            let first = disable(&mut r, &j);
             r.left = None;
             if first.is_err() {
-                assert!(j.file().exists());
-                disable(&mut r, &j.file()).unwrap();
+                assert_ne!(j.saved(), [None, None]);
+                disable(&mut r, &j).unwrap();
             }
             assert_eq!(r.holds(), start.holds(), "after {n}");
         }
@@ -160,10 +181,10 @@ fn interrupted_anywhere_it_can_be_undone_or_finished() {
 #[test]
 fn what_somebody_else_changed_is_left_alone() {
     let (mut r, j) = (used(), Journals::new());
-    enable(&mut r, &j.file(), EXE).unwrap();
+    enable(&mut r, &j, EXE).unwrap();
     let theirs = Value::text("\"D:\\new.exe\" \"%1\"");
     r.put(DIR_COMMAND, "", theirs.clone());
-    let report = disable(&mut r, &j.file()).unwrap();
+    let report = disable(&mut r, &j).unwrap();
     assert_eq!(report.left, [DIR_COMMAND]);
     assert_eq!(r.get(DIR_COMMAND, "").unwrap(), Some(theirs));
     // Their command keeps what goes with it; our marker goes.
@@ -176,24 +197,24 @@ fn what_somebody_else_changed_is_left_alone() {
 #[test]
 fn switching_on_again_after_somebody_else_brings_back_theirs() {
     let (mut r, j) = (Fake::default(), Journals::new());
-    enable(&mut r, &j.file(), EXE).unwrap();
+    enable(&mut r, &j, EXE).unwrap();
     let theirs = Value::text("\"D:\\new.exe\" \"%1\"");
     r.put(DIR_COMMAND, "", theirs.clone());
-    assert_eq!(status(&r, &j.file(), EXE).unwrap(), Status::Partial);
-    enable(&mut r, &j.file(), EXE).unwrap();
-    disable(&mut r, &j.file()).unwrap();
+    assert_eq!(status(&r, &j, EXE), Status::Partial);
+    enable(&mut r, &j, EXE).unwrap();
+    disable(&mut r, &j).unwrap();
     assert_eq!(r.get(DIR_COMMAND, "").unwrap(), Some(theirs));
 }
 
 #[test]
 fn a_program_that_moved_keeps_the_first_record() {
     let (start, mut r, j) = (used(), used(), Journals::new());
-    enable(&mut r, &j.file(), r"C:\Downloads\files.exe").unwrap();
+    enable(&mut r, &j, r"C:\Downloads\files.exe").unwrap();
     // Interrupted while moving: some values name the old place, some the new.
     r.left = Some(3);
-    assert!(enable(&mut r, &j.file(), EXE).is_err());
+    assert!(enable(&mut r, &j, EXE).is_err());
     r.left = None;
-    assert!(disable(&mut r, &j.file()).unwrap().left.is_empty());
+    assert!(disable(&mut r, &j).unwrap().left.is_empty());
     assert_eq!(r.holds(), start.holds());
 }
 
@@ -201,27 +222,27 @@ fn a_program_that_moved_keeps_the_first_record() {
 fn without_the_journal_the_marker_leads() {
     for spoil in [false, true] {
         let (mut r, j) = (Fake::default(), Journals::new());
-        enable(&mut r, &j.file(), EXE).unwrap();
+        enable(&mut r, &j, EXE).unwrap();
         if spoil {
-            std::fs::write(j.file(), "{ half").unwrap();
-            assert!(matches!(enable(&mut r, &j.file(), EXE), Err(Error::Journal(_))));
+            Part::ALL.iter().for_each(|p| std::fs::write(j.of(*p), "{ half").unwrap());
+            assert!(matches!(enable(&mut r, &j, EXE), Err(Error::Journal(_))));
         } else {
-            std::fs::remove_file(j.file()).unwrap();
+            Part::ALL.iter().for_each(|p| std::fs::remove_file(j.of(*p)).unwrap());
         }
-        let report = disable(&mut r, &j.file()).unwrap();
+        let report = disable(&mut r, &j).unwrap();
         assert_eq!((report.changed, report.left.len()), (true, 0));
         assert_eq!(r.holds(), Fake::default().holds());
-        assert!(!j.file().exists());
+        assert_eq!(j.saved(), [None, None]);
     }
 }
 
 #[test]
 fn switching_on_over_leftovers_does_not_record_them() {
     let (mut r, j) = (Fake::default(), Journals::new());
-    enable(&mut r, &j.file(), EXE).unwrap();
-    std::fs::remove_file(j.file()).unwrap();
-    enable(&mut r, &j.file(), EXE).unwrap();
-    disable(&mut r, &j.file()).unwrap();
+    enable(&mut r, &j, EXE).unwrap();
+    Part::ALL.iter().for_each(|p| std::fs::remove_file(j.of(*p)).unwrap());
+    enable(&mut r, &j, EXE).unwrap();
+    disable(&mut r, &j).unwrap();
     assert_eq!(r.holds(), Fake::default().holds());
 }
 
@@ -231,4 +252,24 @@ fn only_our_own_commands_look_like_ours() {
     assert!(our_shape(r#""C:\a\Files.EXE" --this-pc"#));
     assert!(!our_shape(r#""C:\Files\Files.App.Launcher.exe" "%1""#));
     assert!(!our_shape("explorer.exe"));
+}
+
+#[test]
+fn win_e_goes_by_itself() {
+    let (start, mut r, j) = (used(), used(), Journals::new());
+    let one = |p: Part, r: &Fake| super::status(p, r, &j.of(p), EXE).unwrap();
+    super::enable(Part::WinE, &mut r, &j.of(Part::WinE), EXE).unwrap();
+    assert_eq!((one(Part::WinE, &r), one(Part::Folders, &r)), (Status::On, Status::Off));
+    assert_eq!(r.get(DIR_COMMAND, "").unwrap(), start.get(DIR_COMMAND, "").unwrap());
+    assert_eq!(super::win_e(&r).as_deref(), Some(EXE));
+    let alone = r.clone();
+    // Folders come and go beside it.
+    super::enable(Part::Folders, &mut r, &j.of(Part::Folders), EXE).unwrap();
+    assert_eq!(status(&r, &j, EXE), Status::On);
+    super::disable(Part::Folders, &mut r, &j.of(Part::Folders)).unwrap();
+    assert_eq!(r.holds(), alone.holds());
+    assert_eq!(status(&r, &j, EXE), Status::Partial);
+    super::disable(Part::WinE, &mut r, &j.of(Part::WinE)).unwrap();
+    assert_eq!(super::win_e(&r), None);
+    assert_eq!(r.holds(), start.holds());
 }
