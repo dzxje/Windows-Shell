@@ -151,8 +151,9 @@ impl App {
             Ev::Dropped { paths, into, moving } => {
                 let lent = dnd::on_loan(&paths);
                 let job = self.transfer(paths, into, moving, false);
-                self.held = job.filter(|_| lent);
-                dnd::hold(self.held.is_some());
+                // Added to those of an earlier drop, whose files may still be on their way.
+                self.held.extend(job.filter(|_| lent));
+                dnd::hold(!self.held.is_empty());
             }
             Ev::Ask(uia::Ask::Press(Act::Row(row))) => {
                 self.select_row(row);

@@ -198,12 +198,16 @@ impl IDropTarget_Impl for Target_Impl {
         self.look(keys, pt);
         self.effect(keys, effect);
         let into = INTO.with_borrow(|into| into.clone());
+        let lent = OVER.with_borrow(|paths| on_loan(paths));
         if let Some(into) = into.filter(|_| !effect.is_null() && unsafe { *effect } != DROPEFFECT_NONE) {
             push(Ev::Dropped { paths: OVER.take(), into, moving: unsafe { *effect } == DROPEFFECT_MOVE });
         }
         self.left();
         pump();
-        keep_hold();
+        // Only the one who lent: another may be let go at once, although files of an earlier drop are still being fetched.
+        if lent {
+            keep_hold();
+        }
         // We move the files ourselves, later. A source told "move" would delete them now.
         if !effect.is_null() && unsafe { *effect } == DROPEFFECT_MOVE {
             unsafe { *effect = DROPEFFECT_NONE };
