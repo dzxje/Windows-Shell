@@ -33,9 +33,9 @@ pub fn bar(width: f32, search_w: f32, narrow: bool) -> Bar {
     Bar { crumbs: rect(122.0, Y, (right - 122.0).max(0.0), 36.0), search, views, sort, details }
 }
 
-/// Where the tabs begin, right of the window's buttons.
-const TABS_X: f32 = 88.0;
-/// What is left at the right to take the window by.
+/// Where the tabs begin.
+const TABS_X: f32 = 12.0;
+/// What is left beside the window's buttons to take the window by.
 const DRAG: f32 = 44.0;
 /// The middle of the row of tabs.
 const MIDDLE: f32 = TITLE / 2.0 + 5.0;
@@ -43,7 +43,7 @@ const MIDDLE: f32 = TITLE / 2.0 + 5.0;
 /// The width of each tab.
 pub fn tab_width(width: f32, tabs: usize) -> f32 {
     // Where they begin, the button for a new tab with its margin, and the room to take the window by.
-    let room = width - TABS_X - 6.0 - 34.0 - DRAG;
+    let room = width - TABS_X - 6.0 - 34.0 - DRAG - lights::WIDTH;
     ((room - 4.0 * (tabs.max(1) - 1) as f32) / tabs.max(1) as f32).clamp(36.0, 178.0)
 }
 
@@ -53,7 +53,7 @@ pub fn paint(ui: &mut Ui, st: &State) {
     toolbar(ui, st);
 }
 
-/// Close, minimise and zoom at the left.
+/// Minimise, zoom and close at the right.
 fn buttons(ui: &mut Ui, st: &State) {
     let words = w(st.lang());
     let look = lights::Look {
@@ -66,8 +66,8 @@ fn buttons(ui: &mut Ui, st: &State) {
         text: ui.c.text,
     };
     lights::draw(ui.p, MIDDLE, &look);
-    for (light, label, act) in [(Light::Close, words.close, Act::CloseWindow), (Light::Minimise, words.minimise, Act::Minimise), (Light::Zoom, words.maximise, Act::Maximise)] {
-        ui.spot(lights::hit_rect(light, MIDDLE), act, label, None);
+    for (light, label, act) in [(Light::Minimise, words.minimise, Act::Minimise), (Light::Zoom, words.maximise, Act::Maximise), (Light::Close, words.close, Act::CloseWindow)] {
+        ui.spot(lights::hit_rect(light, st.size.0, MIDDLE), act, label, None);
     }
 }
 
@@ -207,12 +207,11 @@ mod tests {
 
     #[test]
     fn tabs_leave_room_to_take_the_window_by() {
-        const { assert!(TABS_X >= lights::END + 12.0) };
         // As many tabs as fit at their smallest in the narrowest window, and fewer.
         for width in [crate::app::LEAST.0, 726.0, 1180.0] {
             for n in 1..=7 {
                 let new_tab_ends = TABS_X + n as f32 * (tab_width(width, n) + 4.0) + 2.0 + 34.0;
-                assert!(new_tab_ends <= width - DRAG + 0.01, "{width} {n}");
+                assert!(new_tab_ends <= width - lights::WIDTH - DRAG + 0.01, "{width} {n}");
             }
         }
     }
