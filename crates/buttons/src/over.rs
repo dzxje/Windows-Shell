@@ -44,6 +44,8 @@ enum Ev {
     Dead(isize),
     /// Where the buttons of its window really are, as it is now: maximised or not, and on which scale.
     Measured(isize, (bool, u32), Area),
+    /// Some window went above or below others.
+    Order,
     /// Colours, contrast or screens changed.
     Settings,
     /// The program of this patch keeps its own buttons from now on.
@@ -90,6 +92,8 @@ struct Patch {
     /// Until when it is pressed on the button it began on.
     pressed: Option<Kind>,
     shown: bool,
+    /// There are buttons to lay it over: not in full screen, for one.
+    wanted: bool,
     looks: usize,
     painted: Option<(Vec<u32>, Look, i32)>,
 }
@@ -115,7 +119,7 @@ fn push(e: Ev) {
     EVENTS.with_borrow_mut(|q| {
         // A window that is dragged moves many times before we look; only where it is now matters.
         // And every patch hears of new settings.
-        if matches!((q.back(), &e), (Some(Ev::Moved(a)), Ev::Moved(b)) if a == b) || matches!((q.back(), &e), (Some(Ev::Settings), Ev::Settings)) {
+        if matches!((q.back(), &e), (Some(Ev::Moved(a)), Ev::Moved(b)) if a == b) || matches!((q.back(), &e), (Some(Ev::Settings), Ev::Settings) | (Some(Ev::Order), Ev::Order)) {
             return;
         }
         q.push_back(e);
@@ -132,6 +136,14 @@ fn work() {
 }
 
 unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
+    if event == EVENT_OBJECT_REORDER {
+        // Of the windows themselves, not of what is in one.
+        if h == GetDesktopWindow() {
+            push(Ev::Order);
+            work();
+        }
+        return;
+    }
     if h.is_invalid() || object != OBJID_WINDOW.0 || child != 0 {
         return;
     }
@@ -316,6 +328,7 @@ impl State {
             Ev::Moved(h) => self.place(h),
             Ev::Away(h) => {
                 if let Some(p) = self.patches.get_mut(&h) {
+                    p.wanted = false;
                     p.hide();
                 }
             }
@@ -330,6 +343,7 @@ impl State {
                     }
                 }
             }
+            Ev::Order => self.patches.values().filter(|p| p.shown && !p.above()).for_each(Patch::raise),
             Ev::Settings => {
                 self.contrast = contrast();
                 let all: Vec<isize> = self.patches.keys().copied().collect();
@@ -425,6 +439,7 @@ impl State {
             look: Look { front: h == self.front, ..Look::default() },
             pressed: None,
             shown: false,
+            wanted: false,
             looks: 0,
             painted: None,
         };
@@ -444,11 +459,8 @@ impl State {
     fn place(&mut self, h: isize) {
         let contrast = self.contrast;
         let Some(p) = self.patches.get_mut(&h) else { return };
-        if contrast || !has_buttons(hwnd(h)) || !p.follow() {
-            p.hide();
-        } else {
-            p.show();
-        }
+        p.wanted = !contrast && has_buttons(hwnd(h)) && p.follow();
+        p.show();
     }
 
     fn forget(&mut self, h: isize) {
@@ -563,7 +575,7 @@ impl Patch {
 
     /// Shows the patch, once it is known what it has to look like.
     fn show(&mut self) {
-        if self.column.is_empty() || self.w <= 0 {
+        if !self.wanted || self.column.is_empty() || self.w <= 0 {
             return self.hide();
         }
         if self.painted.as_ref().is_none_or(|p| p.0 != self.column || p.1 != self.look || p.2 != self.w) {
@@ -575,13 +587,32 @@ impl Patch {
         }
         if !std::mem::replace(&mut self.shown, true) {
             unsafe {
-                let (me, t) = (hwnd(self.window), hwnd(self.target));
-                let _ = ShowWindow(me, SW_SHOWNA);
-                // Right above its window, wherever that is, also among those that are always on top.
-                let above = GetWindow(t, GW_HWNDPREV).ok().filter(|h| *h != me).unwrap_or(HWND_TOP);
-                let _ = SetWindowPos(me, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                let _ = ShowWindow(hwnd(self.window), SW_SHOWNA);
+            }
+            self.raise();
+        }
+    }
+
+    /// Right above its window, wherever that is, also among those that are always on top.
+    fn raise(&self) {
+        unsafe {
+            let me = hwnd(self.window);
+            let above = GetWindow(hwnd(self.target), GW_HWNDPREV).ok().filter(|h| *h != me).unwrap_or(HWND_TOP);
+            let _ = SetWindowPos(me, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+    }
+    /// Whether it is above its window. A window that is put always on top can pass the patch on its way.
+    fn above(&self) -> bool {
+        let mut h = hwnd(self.target);
+        // The order may change while we look, so this has an end.
+        for _ in 0..1000 {
+            match unsafe { GetWindow(h, GW_HWNDPREV) } {
+                Ok(p) if id(p) == self.window => return true,
+                Ok(p) => h = p,
+                Err(_) => return false,
             }
         }
+        true
     }
 
     fn look_soon(&mut self) {
@@ -746,7 +777,7 @@ pub fn run() -> Result<()> {
         for (a, b) in [
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE),
+            (EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER),
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
         ] {
             SetWinEventHook(a, b, None, Some(heard), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
