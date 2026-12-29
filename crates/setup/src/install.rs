@@ -15,6 +15,7 @@ const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Window
 /// The shell when installed on its own: the name it has in the registry and as a folder, and its file. Up to 0.6.0-vi.6 it was called Smooth.
 const SHELLS: [(&str, &str); 2] = [("Barely", SHELL), ("Smooth", "smooth.exe")];
 const SHELL: &str = "barely.exe";
+const BUTTONS: &str = "buttons.exe";
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
@@ -165,6 +166,7 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
 
     let names: Vec<String> = payload.iter().map(|p| p.exe.to_string()).collect();
     let was_running = running::within(&dir).iter().any(|p| p.name() == SHELL) && names.iter().any(|n| n == SHELL);
+    let had_buttons = running::within(&dir).iter().any(|p| p.name() == BUTTONS) && names.iter().any(|n| n == BUTTONS);
     // Those that will not close keep running from the renamed file.
     running::close(&dir, &names);
 
@@ -201,7 +203,7 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
 
     let menu = start_menu()?;
     let mut links = Vec::new();
-    for p in &PROGRAMS {
+    for p in PROGRAMS.iter().filter(|p| p.in_menu()) {
         if list.files.contains(p.exe) && dir.join(p.exe).is_file() && !(p.exe == SHELL && other.is_some()) {
             links.push((p.link(vi), dir.join(p.exe)));
         }
@@ -244,6 +246,11 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
             notes.push(at(&shell, e));
         }
     }
+    if had_buttons {
+        if let Err(e) = Command::new(dir.join(BUTTONS)).current_dir(std::env::temp_dir()).spawn() {
+            notes.push(at(&dir.join(BUTTONS), e));
+        }
+    }
     let mut text = w.say(&format!("Đã cài Windows Shell vào {}.", dir.display()), &format!("Windows Shell is installed in {}.", dir.display()));
     for n in notes {
         text += "\n\n";
@@ -284,7 +291,7 @@ fn forget_settings(shell_too: bool) -> Result<(), String> {
     }
     // Which language the task manager and the settings were shown in.
     let ours = var("LOCALAPPDATA")?.join("WindowsShell");
-    files.extend(["tasks-language.txt", "settings-language.txt"].map(|f| ours.join(f)));
+    files.extend(["tasks-language.txt", "settings-language.txt", buttons::SKIP_FILE].map(|f| ours.join(f)));
     for f in files {
         match std::fs::remove_file(&f) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(at(&f, e)),
@@ -318,7 +325,7 @@ pub fn uninstall(o: &Options, vi: bool) -> Result<Done, String> {
         let name = p.name();
         return Err(w.say(&format!("{name} vẫn đang chạy. Hãy đóng nó rồi gỡ lại."), &format!("{name} is still running. Close it and uninstall again.")));
     }
-    for (name, _) in SHELLS {
+    for name in SHELLS.iter().map(|s| s.0).chain([buttons::RUN_NAME]) {
         if util::reg_text(HKEY_CURRENT_USER, RUN, name).is_some_and(|c| inside(program_of(&c), &dir.to_string_lossy())) {
             util::reg_delete(HKEY_CURRENT_USER, RUN, name);
             util::reg_delete(HKEY_CURRENT_USER, APPROVED, name);

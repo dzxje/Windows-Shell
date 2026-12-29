@@ -16,6 +16,7 @@ test = false
 [dependencies]
 files-core.workspace = true
 takeover.workspace = true
+buttons.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 window.workspace = true

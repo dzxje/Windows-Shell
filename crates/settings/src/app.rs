@@ -394,6 +394,8 @@ impl App {
             Act::AppsDark(on) => self.order(Order::Look(personal::Value::AppsDark, on)),
             Act::SystemDark(on) => self.order(Order::Look(personal::Value::SystemDark, on)),
             Act::Transparency(on) => self.order(Order::Look(personal::Value::Transparency, on)),
+            Act::Buttons(on) => self.order(Order::Buttons(on)),
+            Act::ButtonsAll => self.order(Order::ButtonsAll),
             Act::Mute(on) => self.order(Order::Mute(on)),
             Act::VolumeStep(by) => self.volume_step(by),
             Act::Device(id) => {

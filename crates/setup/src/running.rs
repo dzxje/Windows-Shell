@@ -1,5 +1,5 @@
 //! Our programs that are running, found by where their file is, and asked to close. Nothing is ever killed.
-use setup::inside;
+use setup::{inside, QUIET};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use windows::core::{BOOL, PWSTR};
@@ -76,13 +76,13 @@ fn wait(mut until: impl FnMut() -> bool, patience: Duration) {
 pub fn close(folder: &Path, names: &[String]) -> Vec<Process> {
     let ours = || within(folder).into_iter().filter(|p| names.contains(&p.name())).collect::<Vec<_>>();
     let found = ours();
-    // The shell has its own way to leave, which gives the taskbar back.
-    if let Some(shell) = found.iter().find(|p| p.name() == "barely.exe") {
-        if let Ok(mut quit) = std::process::Command::new(&shell.path).arg("--quit").spawn() {
+    // The shell has its own way to leave, which gives the taskbar back, and the round buttons have one too.
+    for one in QUIET.iter().filter_map(|n| found.iter().find(|p| p.name() == *n)) {
+        if let Ok(mut quit) = std::process::Command::new(&one.path).arg("--quit").spawn() {
             wait(|| !matches!(quit.try_wait(), Ok(None)), Duration::from_secs(15));
         }
     }
-    for p in found.iter().filter(|p| p.name() != "barely.exe") {
+    for p in found.iter().filter(|p| !QUIET.contains(&p.name().as_str())) {
         unsafe {
             let _ = EnumWindows(Some(close_window), LPARAM(p.pid as isize));
         }

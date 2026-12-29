@@ -90,6 +90,8 @@ pub const ENTRIES: &[Entry] = &[
     e("look.apps", Page::Look, "Chế độ tối cho ứng dụng", "Dark mode for apps", "màu colours sáng tối light theme nền"),
     e("look.system", Page::Look, "Chế độ tối cho Windows", "Dark mode for Windows", "màu colours sáng tối light theme thanh tác vụ"),
     e("look.transparency", Page::Look, "Hiệu ứng trong suốt", "Transparency effects", "mờ kính glass acrylic"),
+    e("look.buttons", Page::Look, "Nút tròn kiểu Mac cho mọi cửa sổ", "Round buttons, as on a Mac, for every window", "macbook thu nhỏ phóng to đóng minimise maximise close"),
+    e("look.skip", Page::Look, "Chương trình giữ nút gốc", "Programs that keep their own buttons", "bỏ qua ngoại lệ mac skip exceptions"),
     e("sound.volume", Page::Sound, "Âm lượng", "Volume", "loa speaker to nhỏ"),
     e("sound.mute", Page::Sound, "Tắt tiếng", "Mute", "im lặng silent"),
     e("sound.device", Page::Sound, "Thiết bị phát", "Output device", "loa tai nghe speaker headphones"),

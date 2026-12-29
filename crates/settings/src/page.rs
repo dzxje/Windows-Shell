@@ -36,6 +36,10 @@ pub enum Act {
     AppsDark(bool),
     SystemDark(bool),
     Transparency(bool),
+    /// Round buttons on the windows of every program.
+    Buttons(bool),
+    /// No program keeps its own any more.
+    ButtonsAll,
     Mute(bool),
     /// The slider itself.
     Volume,
@@ -71,6 +75,7 @@ impl Act {
             Act::AppsDark(on) => Act::AppsDark(!on),
             Act::SystemDark(on) => Act::SystemDark(!on),
             Act::Transparency(on) => Act::Transparency(!on),
+            Act::Buttons(on) => Act::Buttons(!on),
             Act::Mute(on) => Act::Mute(!on),
             _ => return None,
         })
@@ -398,6 +403,28 @@ fn look(b: &mut Build, f: &Facts) {
     b.row("look.transparency", sub, Build::switch(l.map(|l| l.transparency), Act::Transparency));
     let note = b.t("Đổi ngay cho tài khoản này. Một số ứng dụng chỉ đổi màu khi mở lại.", "Takes effect at once for this account. Some apps only change when opened again.");
     b.note(note);
+    round_buttons(b, f);
+}
+
+fn round_buttons(b: &mut Build, f: &Facts) {
+    b.heading("Cửa sổ của mọi chương trình", "The windows of every program");
+    let p = f.parts.clone().unwrap_or_default();
+    let found = p.buttons.path.is_some();
+    let sub = if f.parts.is_none() {
+        b.reading()
+    } else if !found {
+        b.t("Không thấy buttons.exe. Cài Windows Shell bằng setup.exe.", "buttons.exe was not found. Install Windows Shell with setup.exe.")
+    } else {
+        b.t("Vẽ đè lên nút gốc ở góc phải, kể cả sau khi khởi động lại máy", "Drawn over the original ones at the right, also after a restart")
+    };
+    b.row("look.buttons", sub, Build::switch(found.then_some(p.buttons_on), Act::Buttons));
+    let sub = if p.buttons_skip.is_empty() {
+        b.t("Bấm chuột phải vào nút tròn để giữ nút gốc cho một chương trình.", "Press the right mouse button on the round ones to keep the original ones of a program.")
+    } else {
+        p.buttons_skip.join(", ")
+    };
+    let button = b.button("Đặt lại", "Reset", Act::ButtonsAll, !p.buttons_skip.is_empty());
+    b.row("look.skip", sub, button);
 }
 
 fn sound(b: &mut Build, f: &Facts) {

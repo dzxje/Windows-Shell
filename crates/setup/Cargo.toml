@@ -15,6 +15,7 @@ test = false
 
 [target.'cfg(windows)'.dependencies]
 takeover = { path = "../takeover" }
+buttons.workspace = true
 smooth-platform.workspace = true
 windows.workspace = true
 

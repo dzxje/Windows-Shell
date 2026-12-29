@@ -23,6 +23,8 @@ pub enum Order {
     Default(bool),
     Files(Change),
     Look(personal::Value, bool),
+    Buttons(bool),
+    ButtonsAll,
     Volume(f32),
     Mute(bool),
     /// Say so if there is no output at all.
@@ -139,6 +141,14 @@ fn serve(inbox: Receiver<Order>, to: &Tell) {
                     to.tell(News::Failed(["Windows không nhận thay đổi", "Windows did not take the change"], String::new()));
                 }
                 to.tell(News::Looks(personal::read()));
+            }
+            Order::Buttons(on) => {
+                outcome(parts::set_buttons(on));
+                read(&mut versions);
+            }
+            Order::ButtonsAll => {
+                outcome(parts::buttons_everywhere());
+                read(&mut versions);
             }
             Order::Volume(x) => level(sound::set_volume(x)),
             Order::Mute(on) => level(sound::set_mute(on)),

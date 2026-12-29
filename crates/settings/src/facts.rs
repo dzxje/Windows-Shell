@@ -28,6 +28,11 @@ pub struct Parts {
     pub shell_autostart: bool,
     pub files: Program,
     pub tasks: Program,
+    /// The program that lays round buttons over those of other windows, and whether it runs.
+    pub buttons: Program,
+    pub buttons_on: bool,
+    /// Programs that keep their own.
+    pub buttons_skip: Vec<String>,
     /// The installer of an installed Windows Shell.
     pub setup: Option<String>,
     /// Whether folders open with Tệp; `None` if it cannot be told.

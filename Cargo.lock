@@ -15,6 +15,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "buttons"
+version = "0.6.0-vi.7"
+dependencies = [
+ "smooth-platform",
+ "windows",
+ "winresource",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -254,6 +263,7 @@ dependencies = [
 name = "settings"
 version = "0.6.0-vi.7"
 dependencies = [
+ "buttons",
  "files-core",
  "smooth-compose",
  "smooth-platform",
@@ -268,6 +278,7 @@ dependencies = [
 name = "setup"
 version = "0.6.0-vi.7"
 dependencies = [
+ "buttons",
  "smooth-platform",
  "takeover",
  "windows",

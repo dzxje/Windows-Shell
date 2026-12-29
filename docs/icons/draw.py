@@ -1,4 +1,4 @@
-"""Draws the icons of Files, Task Manager and Settings in the look of Barely's: python docs/icons/draw.py (needs Pillow)."""
+"""Draws the icons of Files, Task Manager, Settings and the round buttons in the look of Barely's: python docs/icons/draw.py (needs Pillow)."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -47,7 +47,12 @@ def settings(d):
         d.ellipse((knob - 68, y - 68, knob + 68, y + 68), fill=dot)
 
 
-for name, glyph in [("files", files), ("tasks", tasks), ("settings", settings)]:
+def buttons(d):
+    for x, fill in [(276, "#febc2e"), (512, "#28c840"), (748, "#ff5f57")]:
+        d.ellipse((x - 92, 420, x + 92, 604), fill=fill)
+
+
+for name, glyph in [("files", files), ("tasks", tasks), ("settings", settings), ("buttons", buttons)]:
     img = tile()
     glyph(ImageDraw.Draw(img))
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]

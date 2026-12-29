@@ -48,7 +48,7 @@ jobs:
           git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p setup
+      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p buttons -p setup
       - name: It gives its name, and the earlier one to copies that try it as an update
         shell: bash
         run: |
@@ -64,6 +64,7 @@ jobs:
             target/release/files.exe
             target/release/tasks.exe
             target/release/settings.exe
+            target/release/buttons.exe
             target/release/setup.exe
       # Changes the registry of this throwaway machine, for real. Never run this on a computer you care about.
       - name: Install, take over folders, undo, uninstall
@@ -71,7 +72,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $pkg = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pkg"
-          Copy-Item target/release/barely.exe, target/release/files.exe, target/release/tasks.exe, target/release/settings.exe, target/release/setup.exe $pkg
+          Copy-Item target/release/barely.exe, target/release/files.exe, target/release/tasks.exe, target/release/settings.exe, target/release/buttons.exe, target/release/setup.exe $pkg
           $dir = "$env:LOCALAPPDATA\Programs\WindowsShell"
           $classes = 'Software\Classes'
           $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
@@ -100,8 +101,20 @@ jobs:
 
           Run "$pkg\setup.exe" '--install', '--quiet'
           Run "$pkg\setup.exe" '--install', '--quiet'
-          foreach ($f in 'barely.exe', 'files.exe', 'tasks.exe', 'settings.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
+          foreach ($f in 'barely.exe', 'files.exe', 'tasks.exe', 'settings.exe', 'buttons.exe', 'setup.exe', 'installed.txt') { if (-not (Test-Path "$dir\$f")) { throw "$f is missing" } }
           Same $before (Snapshot)
+
+          # The round buttons run, survive an update as a new copy, and end when asked.
+          function Buttons { @(Get-Process buttons -ErrorAction SilentlyContinue) }
+          Start-Process "$dir\buttons.exe"
+          Start-Sleep 2
+          $old = (Buttons).Id
+          if (-not $old) { throw 'The buttons do not run' }
+          Run "$pkg\setup.exe" '--install', '--quiet'
+          Start-Sleep 2
+          if ((Buttons).Count -ne 1 -or (Buttons).Id -eq $old) { throw 'The buttons were not started again' }
+          Run "$dir\buttons.exe" '--quit'
+          if (Buttons) { throw 'The buttons do not end' }
 
           Run "$dir\files.exe" '--is-default' 1
           Run "$dir\files.exe" '--make-default'

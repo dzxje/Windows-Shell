@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime};
-use windows::core::w;
+use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -113,6 +113,9 @@ pub fn read(versions: &mut Versions) -> Parts {
         shell_autostart: autostarts(),
         files: versions.program(files),
         tasks: versions.program(find("tasks.exe")),
+        buttons: versions.program(find("buttons.exe")),
+        buttons_on: buttons_run(),
+        buttons_skip: skip_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| buttons::skips(&t).into_iter().collect()).unwrap_or_default(),
         setup: installed().map(|d| d.join("setup.exe")).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()),
         default: asked.and_then(|p| takeover::state(&p).ok()),
     }
@@ -193,6 +196,58 @@ pub fn set_autostart(on: bool) -> Done {
         Ok(())
     } else {
         Err(not(String::new()))
+    }
+}
+
+fn skip_file() -> Option<PathBuf> {
+    Some(local()?.join("WindowsShell").join(buttons::SKIP_FILE))
+}
+fn buttons_run() -> bool {
+    unsafe { FindWindowW(&HSTRING::from(buttons::HOST), None) }.is_ok()
+}
+fn buttons_start(path: &str) -> Done {
+    let not = |why: String| failed("Không bật được nút tròn", "The round buttons could not be switched on", why);
+    Command::new(path).current_dir(std::env::temp_dir()).spawn().map_err(|e| not(e.to_string()))?;
+    if wait(buttons_run, Duration::from_secs(5)) {
+        Ok(())
+    } else {
+        Err(not(String::new()))
+    }
+}
+fn buttons_stop(path: &str) -> Done {
+    if buttons_run() {
+        let _ = util::output_of(Command::new(path).arg("--quit"), Duration::from_secs(8));
+    }
+    if wait(|| !buttons_run(), Duration::from_secs(1)) {
+        Ok(())
+    } else {
+        Err(failed("Không tắt được nút tròn", "The round buttons could not be switched off", ""))
+    }
+}
+/// Round buttons over those of every window, now and after the next start.
+pub fn set_buttons(on: bool) -> Done {
+    let path = find("buttons.exe").ok_or_else(|| failed("Không thấy buttons.exe", "buttons.exe was not found", ""))?;
+    util::reg_delete(HKEY_CURRENT_USER, APPROVED, buttons::RUN_NAME);
+    if on {
+        buttons_start(&path)?;
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, buttons::RUN_NAME, &format!("\"{path}\""))
+            .map_err(|e| failed("Nút tròn sẽ không tự bật sau khi khởi động lại", "The round buttons will not come back after a restart", e.message()))
+    } else {
+        util::reg_delete(HKEY_CURRENT_USER, RUN, buttons::RUN_NAME);
+        buttons_stop(&path)
+    }
+}
+/// Forgets the programs that keep their own.
+pub fn buttons_everywhere() -> Done {
+    if let Some(Err(e)) = skip_file().map(std::fs::remove_file) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            return Err(failed("Không xóa được danh sách", "The list could not be deleted", e));
+        }
+    }
+    match find("buttons.exe") {
+        // It reads the list when it starts.
+        Some(path) if buttons_run() => buttons_stop(&path).and_then(|()| buttons_start(&path)),
+        _ => Ok(()),
     }
 }
 
