@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 
 /// The class of the window that `--quit` and the settings look for.
 pub const HOST: &str = "WindowsShellButtonsHost";
+/// The classes of our own windows, which have round buttons already.
+pub const OURS: [&str; 3] = ["SmoothFiles", "WindowsShellTasks", "WindowsShellSettings"];
 /// The entry that starts it with Windows.
 pub const RUN_NAME: &str = "Windows Shell Buttons";
 /// The list of programs that keep their own, below `%LOCALAPPDATA%\WindowsShell`.
