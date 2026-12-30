@@ -157,7 +157,7 @@ another key. Combinations that nearly every app needs, such as <kbd>Ctrl</kbd>+<
 Windows taskbar back. If it is ever still missing, run `WindowsShell.exe --restore`.
 
 **Does it slow the computer down?** On a laptop with two screens it used 17 MB of memory just after starting and about 25 MB after its panels had been
-used. That comes on top of the Windows taskbar, which keeps running. While nothing happens on the bar, it does next to nothing.
+used. An earlier version took about 3 % of one processor core there. That comes on top of the Windows taskbar, which keeps running.
 
 **Why does Windows warn me?** The program is not signed, as a certificate costs money. The source is all here, and each release shows the
 SHA-256 of its files and, from 0.6.0-vi.5 on, proves that GitHub built it from this code (`gh attestation verify WindowsShell.exe -R dzxje/Windows-Shell`).

@@ -62,6 +62,8 @@ click. Files can be dragged between windows, tabs and other programs.
 Copying, moving and deleting go through Windows' own engine, so <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes them back and what you delete goes to
 the Recycle Bin. Opening every folder with Files is a switch, off until you want it. More: [docs/FILES.md](docs/FILES.md).
 
+![Files with the grid, light](docs/images/files-grid-en.png)
+
 ### Task Manager
 
 ![Processes in Task Manager](docs/images/tasks-processes-en.png)
@@ -81,12 +83,14 @@ so: after a change it reads the value back. More: [docs/SETTINGS.md](docs/SETTIN
 
 ### Round window buttons
 
-![Round buttons on the windows of other programs](docs/images/buttons-en.png)
+![Round buttons on the windows of other programs](docs/images/buttons.png)
 
 Three round buttons, coloured as on a Mac, on the windows of your other programs too. They stay at the right, where you expect them, and nothing is
 loaded into the other programs. Off until you switch them on under *Settings → Appearance*. More: [docs/BUTTONS.md](docs/BUTTONS.md).
 
-<sub>The pictures show invented files, processes and names.</sub>
+<sub>Windows Shell drew the pictures of its own windows itself, with invented files, processes and names. In the first two, several of them were put
+together; the panels of the bar do not open all at once. The round buttons are a real screenshot, with empty windows; they are grey on windows
+that are not in front.</sub>
 
 ## Get it in two minutes
 

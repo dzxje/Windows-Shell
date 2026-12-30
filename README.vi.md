@@ -62,6 +62,8 @@ thả được giữa các cửa sổ, các thẻ và chương trình khác.
 Sao chép, di chuyển và xóa đều do chính Windows thực hiện, nên <kbd>Ctrl</kbd>+<kbd>Z</kbd> hoàn tác được và thứ bạn xóa sẽ vào Thùng rác. Mở
 mọi thư mục bằng Tệp là một công tắc, tắt sẵn cho tới khi bạn muốn. Xem thêm: [docs/FILES.md](docs/FILES.md).
 
+![Tệp xem dạng lưới, nền sáng](docs/images/files-grid-vi.png)
+
 ### Tác vụ
 
 ![Trang tiến trình của Tác vụ](docs/images/tasks-processes-vi.png)
@@ -81,12 +83,13 @@ tắc luôn cho thấy trạng thái thật: sau khi đổi, nó đọc lại gi
 
 ### Nút cửa sổ hình tròn
 
-![Nút tròn trên cửa sổ của chương trình khác](docs/images/buttons-vi.png)
+![Nút tròn trên cửa sổ của chương trình khác](docs/images/buttons.png)
 
 Ba nút tròn màu như trên máy Mac, có trên cả cửa sổ của những chương trình khác. Nút vẫn nằm bên phải như bạn đã quen, và không có gì được nạp vào chương
 trình khác. Tắt sẵn; bật trong *Cài đặt → Giao diện*. Xem thêm: [docs/BUTTONS.md](docs/BUTTONS.md).
 
-<sub>Tệp, tiến trình và tên trong ảnh đều là dữ liệu mẫu.</sub>
+<sub>Ảnh các cửa sổ của Windows Shell do chính nó vẽ ra với tệp, tiến trình và tên mẫu. Hai ảnh đầu được ghép từ nhiều cửa sổ; các bảng của thanh tác
+vụ không mở cùng lúc. Ảnh nút tròn là ảnh chụp thật với cửa sổ trống; nút có màu xám ở những cửa sổ không nằm phía trước.</sub>
 
 ## Cài trong hai phút
 
