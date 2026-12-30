@@ -3,7 +3,7 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Windows Shell: what they will notice, in plain words.
 
-## 0.7.0
+## 1.0.0
 
 The first release of Windows Shell. Barely, the taskbar, is now one part of it.
 
