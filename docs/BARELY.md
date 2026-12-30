@@ -107,8 +107,7 @@ Give 25 functions the keys you like, for example <kbd>Ctrl</kbd>+<kbd>M</kbd> to
 
 You need **Windows 11, 64-bit**. No installation and no administrator rights.
 
-1. Download `WindowsShell.exe` (and `setup.exe` if you want to install it) from the
-   [latest release](https://github.com/dzxje/Windows-Shell/releases/latest).
+1. Download `WindowsShell-x64.zip` from the [latest release](https://github.com/dzxje/Windows-Shell/releases/latest) and extract all of it.
 2. Open a terminal in its folder and try it **beside** your taskbar. Nothing is hidden, and only the Windows key is taken:
 
    ```powershell
@@ -157,8 +156,8 @@ another key. Combinations that nearly every app needs, such as <kbd>Ctrl</kbd>+<
 **Can I lose my taskbar?** It is only hidden. When the taskbar of Windows Shell quits or crashes, a small guard process beside it brings the
 Windows taskbar back. If it is ever still missing, run `WindowsShell.exe --restore`.
 
-**Does it slow the computer down?** On a laptop with two screens it used about 39 MB of memory a minute after its panels were closed, and
-about 3 % of one processor core. That comes on top of the Windows taskbar, which keeps running.
+**Does it slow the computer down?** On a laptop with two screens it used 17 MB of memory just after starting and about 25 MB after its panels had been
+used. That comes on top of the Windows taskbar, which keeps running. While nothing happens on the bar, it does next to nothing.
 
 **Why does Windows warn me?** The program is not signed, as a certificate costs money. The source is all here, and each release shows the
 SHA-256 of its files and, from 0.6.0-vi.5 on, proves that GitHub built it from this code (`gh attestation verify WindowsShell.exe -R dzxje/Windows-Shell`).
@@ -167,9 +166,8 @@ SHA-256 of its files and, from 0.6.0-vi.5 on, proves that GitHub built it from t
 are away from the computer. If the new version does not start, the old one comes back. You can switch this off under *Settings → About*.
 Older copies have to be replaced by hand once.
 
-**I have it as Smooth or Barely. What now?** Releases still carry the same program under `barely.exe` and `smooth.exe` so older copies find
-their update, and your settings, lists, shortcuts and calendars stay where they are (`%LOCALAPPDATA%\Smooth` or `%LOCALAPPDATA%\Barely`). To
-move an installed copy to `WindowsShell.exe`, run `setup.exe`: see [INSTALL.md](INSTALL.md).
+**I have it as Smooth or Barely. What now?** It stays what it is; it does not turn into Windows Shell by itself. To move over, run `setup.exe`: see
+[INSTALL.md](INSTALL.md). Your settings, lists, shortcuts and calendars stay where they are (`%LOCALAPPDATA%\Smooth` or `%LOCALAPPDATA%\Barely`).
 
 **How do I remove it?** Under *Installed apps* in Windows, with `setup.exe --uninstall`, or with `WindowsShell.exe --uninstall` (which
 starts the `setup.exe` lying beside it). See [INSTALL.md](INSTALL.md).

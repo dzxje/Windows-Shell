@@ -5,10 +5,10 @@ use std::fmt;
 
 /// Where releases come from. The first that answers counts.
 pub const REPOS: [&str; 1] = ["dzxje/Windows-Shell"];
-/// The version of this copy: the one of the original it is made from, and which one of ours.
+/// The version of this copy. Up to 0.6.0-vi.7 it was the one of the original it is made from, and which one of ours.
 pub const OWN: &str = env!("CARGO_PKG_VERSION");
-/// The file of a release that is the program. Copies up to 0.6.0-vi.6 look for `smooth.exe` and 0.6.0-vi.7 for `barely.exe`, so a
-/// release has the same program under those names too.
+/// The file of a release that is the program. Copies up to 0.6.0-vi.6 look for `smooth.exe` and 0.6.0-vi.7 for `barely.exe`. A release has
+/// neither, so they stay what they are until `setup.exe` is run.
 const FILE: &str = "WindowsShell.exe";
 /// Nothing this program has a reason to be bigger than.
 pub const LARGEST: u64 = 64 << 20;
