@@ -1,7 +1,8 @@
 name: ci
 on:
   push:
-    branches: [main]
+    # one-app: to try the installer before there is a pull request.
+    branches: [main, one-app]
   pull_request:
 
 permissions:
