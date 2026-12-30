@@ -13,6 +13,7 @@ pub enum Sort {
     Cpu,
     Memory,
     Disk,
+    Gpu,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -41,6 +42,7 @@ pub struct Row {
     pub cpu: f32,
     pub memory: u64,
     pub disk: u64,
+    pub gpu: f32,
     pub critical: bool,
     pub efficient: bool,
 }
@@ -50,6 +52,7 @@ struct SortKey<'a> {
     cpu: f32,
     memory: u64,
     disk: u64,
+    gpu: f32,
     id: Id,
 }
 
@@ -63,6 +66,7 @@ struct GroupEntry<'a> {
     cpu: f32,
     memory: u64,
     disk: u64,
+    gpu: f32,
     critical: bool,
     efficient: bool,
     min_id: Id,
@@ -74,6 +78,7 @@ fn cmp_key(a: &SortKey<'_>, b: &SortKey<'_>, sort: Sort, ascending: bool) -> Ord
         Sort::Cpu => b.cpu.total_cmp(&a.cpu),
         Sort::Memory => b.memory.cmp(&a.memory),
         Sort::Disk => b.disk.cmp(&a.disk),
+        Sort::Gpu => b.gpu.total_cmp(&a.gpu),
     };
     let primary = if ascending { primary.reverse() } else { primary };
     // Ties keep a fixed direction so rows never jump between equal readings.
@@ -90,23 +95,23 @@ fn group_key(p: &Proc) -> String {
 
 fn process_row(p: &Proc, depth: u8) -> Row {
     let (title, path) = (p.title.clone(), p.path.clone());
-    Row { role: Role::Process, depth, title, path, ids: vec![p.id], cpu: p.cpu, memory: p.memory, disk: p.disk, critical: p.critical, efficient: p.efficient }
+    Row { role: Role::Process, depth, title, path, ids: vec![p.id], cpu: p.cpu, memory: p.memory, disk: p.disk, gpu: p.gpu, critical: p.critical, efficient: p.efficient }
 }
 
-fn section_row(kind: Kind, ids: Vec<Id>, cpu: f32, memory: u64, disk: u64) -> Row {
-    Row { role: Role::Section(kind), depth: 0, title: String::new(), path: String::new(), ids, cpu, memory, disk, critical: false, efficient: false }
+fn section_row(kind: Kind, ids: Vec<Id>, cpu: f32, memory: u64, disk: u64, gpu: f32) -> Row {
+    Row { role: Role::Section(kind), depth: 0, title: String::new(), path: String::new(), ids, cpu, memory, disk, gpu, critical: false, efficient: false }
 }
 
 fn group_row(g: GroupEntry<'_>, ids: Vec<Id>, open: bool) -> Row {
     let role = Role::Group { key: g.key, open };
-    Row { role, depth: 0, title: g.title, path: g.path, ids, cpu: g.cpu, memory: g.memory, disk: g.disk, critical: g.critical, efficient: g.efficient }
+    Row { role, depth: 0, title: g.title, path: g.path, ids, cpu: g.cpu, memory: g.memory, disk: g.disk, gpu: g.gpu, critical: g.critical, efficient: g.efficient }
 }
 
 fn sort_procs(procs: &mut [&Proc], sort: Sort, ascending: bool) {
     let mut keyed: Vec<_> = procs.iter().copied().map(|p| (p, fold(&p.title))).collect();
     keyed.sort_by(|(a, at), (b, bt)| {
-        let ka = SortKey { folded_title: at, cpu: a.cpu, memory: a.memory, disk: a.disk, id: a.id };
-        let kb = SortKey { folded_title: bt, cpu: b.cpu, memory: b.memory, disk: b.disk, id: b.id };
+        let ka = SortKey { folded_title: at, cpu: a.cpu, memory: a.memory, disk: a.disk, gpu: a.gpu, id: a.id };
+        let kb = SortKey { folded_title: bt, cpu: b.cpu, memory: b.memory, disk: b.disk, gpu: b.gpu, id: b.id };
         cmp_key(&ka, &kb, sort, ascending)
     });
     for (slot, (p, _)) in procs.iter_mut().zip(keyed) {
@@ -133,6 +138,7 @@ pub fn rows(procs: &[Proc], view: &View) -> Vec<Row> {
             g.cpu += p.cpu;
             g.memory = g.memory.saturating_add(p.memory);
             g.disk = g.disk.saturating_add(p.disk);
+            g.gpu = (g.gpu + p.gpu).min(100.0);
             g.critical |= p.critical;
             g.efficient &= p.efficient;
             g.min_id = g.min_id.min(p.id);
@@ -148,6 +154,7 @@ pub fn rows(procs: &[Proc], view: &View) -> Vec<Row> {
                 cpu: p.cpu,
                 memory: p.memory,
                 disk: p.disk,
+                gpu: p.gpu,
                 critical: p.critical,
                 efficient: p.efficient,
                 min_id: p.id,
@@ -171,8 +178,8 @@ pub fn rows(procs: &[Proc], view: &View) -> Vec<Row> {
             continue;
         }
         entries.sort_by(|a, b| {
-            let ka = SortKey { folded_title: &a.folded_title, cpu: a.cpu, memory: a.memory, disk: a.disk, id: a.min_id };
-            let kb = SortKey { folded_title: &b.folded_title, cpu: b.cpu, memory: b.memory, disk: b.disk, id: b.min_id };
+            let ka = SortKey { folded_title: &a.folded_title, cpu: a.cpu, memory: a.memory, disk: a.disk, gpu: a.gpu, id: a.min_id };
+            let kb = SortKey { folded_title: &b.folded_title, cpu: b.cpu, memory: b.memory, disk: b.disk, gpu: b.gpu, id: b.min_id };
             cmp_key(&ka, &kb, view.sort, view.ascending)
         });
         for entry in &mut entries {
@@ -185,13 +192,15 @@ pub fn rows(procs: &[Proc], view: &View) -> Vec<Row> {
         let mut section_cpu = 0.0_f32;
         let mut section_mem = 0_u64;
         let mut section_disk = 0_u64;
+        let mut section_gpu = 0.0_f32;
         for entry in &entries {
             section_ids.extend(entry.members.iter().map(|p| p.id));
             section_cpu += entry.cpu;
             section_mem = section_mem.saturating_add(entry.memory);
             section_disk = section_disk.saturating_add(entry.disk);
+            section_gpu = (section_gpu + entry.gpu).min(100.0);
         }
-        out.push(section_row(kind, section_ids, section_cpu, section_mem, section_disk));
+        out.push(section_row(kind, section_ids, section_cpu, section_mem, section_disk, section_gpu));
 
         for mut entry in entries {
             if entry.members.len() == 1 {

@@ -2,6 +2,8 @@
 //!
 //! A window procedure only writes down what happened. The program reads it when nothing else is in the middle.
 use crate::{chrome, uia};
+use smooth_platform::one::{self, Kind};
+use smooth_platform::util;
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -29,6 +31,8 @@ pub enum Ev {
     /// With `true` it is the second click of two.
     Press(f32, f32, bool),
     Release(f32, f32),
+    /// The right button was let go.
+    Right(f32, f32),
     /// The mouse was taken away. Also comes just before the `Release` of an ordinary click.
     Lost,
     /// Notches, away from the user is positive.
@@ -93,12 +97,15 @@ pub fn run(h: HWND, program: Box<dyn Program>) {
     PROGRAM.with(|a| *a.borrow_mut() = Some(program));
     unsafe {
         let _ = ShowWindow(h, SW_SHOWNORMAL);
+        util::foreground(h);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
+    // Still there only if the program broke down.
+    let _ = unsafe { DestroyWindow(h) };
     drop(PROGRAM.with(|a| a.borrow_mut().take()));
 }
 
@@ -112,7 +119,7 @@ pub fn scale(h: HWND) -> f32 {
 
 /// What a program says about its window. Sizes are in DIPs.
 pub struct Class {
-    pub name: PCWSTR,
+    pub kind: Kind,
     pub least: (f32, f32),
     pub first: (f32, f32),
 }
@@ -126,14 +133,28 @@ pub fn create(class: &Class, title: &str) -> Result<HWND> {
     unsafe {
         let module = GetModuleHandleW(None)?.into();
         // The one the build put into the program, if it did.
-        let icon = LoadIconW(Some(module), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default();
+        let icon = LoadIconW(Some(module), PCWSTR(std::ptr::without_provenance(class.kind.icon().into()))).unwrap_or_default();
         let class_of =
-            WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: module, hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon, lpszClassName: class.name, ..Default::default() };
-        if RegisterClassW(&class_of) == 0 {
+            WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: module, hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon, lpszClassName: class.kind.class(), ..Default::default() };
+        // The one before in this process may have done it.
+        if RegisterClassW(&class_of) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
             return Err(Error::from_thread());
         }
-        let h =
-            CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, class.name, &HSTRING::from(title), WS_OVERLAPPEDWINDOW & !WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, Some(module), None)?;
+        let h = CreateWindowExW(
+            WS_EX_NOREDIRECTIONBITMAP,
+            class.kind.class(),
+            &HSTRING::from(title),
+            WS_OVERLAPPEDWINDOW & !WS_SYSMENU,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            100,
+            100,
+            None,
+            None,
+            Some(module),
+            None,
+        )?;
+        one::mark(h.0 as isize, class.kind, title);
         let k = scale(h);
         let mut at = RECT::default();
         GetWindowRect(h, &mut at)?;
@@ -207,8 +228,8 @@ fn frame_width(h: HWND) -> i32 {
     }
 }
 
-fn on_maximize(x: f32, y: f32) -> bool {
-    chrome::maximize_button().contains(x, y)
+fn on_maximize(h: HWND, x: f32, y: f32) -> bool {
+    chrome::maximize_button(size(h).0).contains(x, y)
 }
 
 /// Whether the pointer is still on this window. Going between the green button, which is part of the frame, and its
@@ -220,6 +241,10 @@ fn still_over(h: HWND) -> bool {
 }
 
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    one::caught(msg, || unsafe { answer(h, msg, wp, lp) }).unwrap_or_default()
+}
+
+unsafe fn answer(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let low = |v: isize| (v & 0xffff) as i16 as i32;
     let high = |v: isize| ((v >> 16) & 0xffff) as i16 as i32;
     let client = || (low(lp.0) as f32 / scale(h), high(lp.0) as f32 / scale(h));
@@ -249,9 +274,6 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                     return r;
                 }
                 let (x, y) = screen();
-                if on_maximize(x, y) {
-                    return LRESULT(HTMAXBUTTON as isize);
-                }
                 let (edge, k) = (frame_width(h) as f32, scale(h));
                 if y * k < edge && !IsZoomed(h).as_bool() {
                     let corner = if x * k < edge {
@@ -262,6 +284,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                         HTTOP
                     };
                     return LRESULT(corner as isize);
+                }
+                if on_maximize(h, x, y) {
+                    return LRESULT(HTMAXBUTTON as isize);
                 }
                 return LRESULT(if y < chrome::BAR && !covers(x, y) { HTCAPTION } else { HTCLIENT } as isize);
             }
@@ -304,6 +329,10 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 let (x, y) = client();
                 send(Ev::Release(x, y));
             }
+            WM_RBUTTONUP => {
+                let (x, y) = client();
+                send(Ev::Right(x, y));
+            }
             WM_CAPTURECHANGED => send(Ev::Lost),
             WM_MOUSEWHEEL => send(Ev::Wheel(high(wp.0 as isize) as f32 / 120.0)),
             WM_KEYDOWN => send(Ev::Key(VIRTUAL_KEY(wp.0 as u16), held(VK_CONTROL), held(VK_SHIFT))),
@@ -344,6 +373,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             WM_ERASEBKGND => return LRESULT(1),
             WM_DESTROY => {
                 uia::forget(h);
+                one::unmark(h.0 as isize);
                 PostQuitMessage(0);
                 return LRESULT(0);
             }

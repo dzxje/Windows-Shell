@@ -4,10 +4,10 @@ use crate::ui::{Ui, RADIUS};
 use smooth_compose::Align;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
+use std::borrow::Cow;
 use tasks_core::history::{self, Ring};
 use tasks_core::text;
 
-const TITLE_H: f32 = 44.0;
 const GAP: f32 = 12.0;
 const CARD_H: f32 = 60.0;
 const CARD_GAP: f32 = 2.0;
@@ -25,7 +25,7 @@ const DISK_FLOOR: f32 = 1_000_000.0;
 type Item = (Metric, String, String, Vec<f32>, Option<Vec<f32>>);
 
 struct Fact {
-    label: &'static str,
+    label: Cow<'static, str>,
     value: String,
 }
 
@@ -40,10 +40,8 @@ struct Legend<'a> {
     color: Color,
 }
 
-pub fn draw(ui: &mut Ui, mut r: Rect) {
-    let title = r.cut_top(TITLE_H);
-    ui.text(ui.t("Hiệu năng", "Performance"), title, 22.0, 600, ui.pal.text, Align::Left);
-    r.cut_top(4.0);
+pub fn draw(ui: &mut Ui, head: Rect, mut r: Rect) {
+    super::head::draw(ui, head, ui.t("Hiệu năng", "Performance"), None);
 
     let list_w = if r.w < 620.0 { 150.0 } else { 200.0 };
     let left = r.cut_left(list_w);
@@ -60,6 +58,7 @@ fn resolve_metric(st: &State) -> Metric {
         Metric::Memory => Metric::Memory,
         Metric::Disk(i) if st.reading.disks.iter().any(|d| d.index == *i) => Metric::Disk(*i),
         Metric::Net(name) if st.reading.nets.iter().any(|n| n.name == *name) => Metric::Net(name.clone()),
+        Metric::Gpu(luid) if st.reading.gpus.iter().any(|g| g.luid == *luid) => Metric::Gpu(*luid),
         _ => Metric::Cpu,
     }
 }
@@ -87,6 +86,11 @@ fn draw_list(ui: &mut Ui, mut area: Rect, chosen: &Metric) {
             None => (Vec::new(), None),
         };
         items.push((Metric::Net(n.name.clone()), n.name.clone(), value, down, up));
+    }
+
+    for (i, g) in rd.gpus.iter().enumerate() {
+        let vals = ui.st.charts.gpus.get(&g.luid).map(|c| c.scaled(100.0)).unwrap_or_default();
+        items.push((Metric::Gpu(g.luid), format!("GPU {i}"), text::percent(g.busy, lang), vals, None));
     }
 
     for (idx, (metric, name, value, primary, secondary)) in items.into_iter().enumerate() {
@@ -138,6 +142,7 @@ fn draw_detail(ui: &Ui, mut r: Rect, chosen: &Metric) {
         Metric::Memory => (ui.t("Bộ nhớ", "Memory").to_string(), text::bytes(rd.memory_total, lang)),
         Metric::Disk(i) => (format!("{} {}", ui.t("Ổ đĩa", "Disk"), i), String::new()),
         Metric::Net(name) => (name.clone(), String::new()),
+        Metric::Gpu(luid) => rd.gpus.iter().enumerate().find(|(_, g)| g.luid == *luid).map(|(i, g)| (format!("GPU {i}"), g.name.clone())).unwrap_or_default(),
     };
 
     let mut head = r.cut_top(HEADER_H);
@@ -183,6 +188,10 @@ fn draw_detail(ui: &Ui, mut r: Rect, chosen: &Metric) {
         }
         Metric::Memory => {
             let vals = ui.st.charts.memory.scaled(100.0);
+            draw_chart_card(ui, r, &[Series { values: &vals, color: ui.pal.accent, fill: true }], &[], Some(&text::percent(100.0, lang)));
+        }
+        Metric::Gpu(luid) => {
+            let vals = ui.st.charts.gpus.get(luid).map(|c| c.scaled(100.0)).unwrap_or_default();
             draw_chart_card(ui, r, &[Series { values: &vals, color: ui.pal.accent, fill: true }], &[], Some(&text::percent(100.0, lang)));
         }
         Metric::Disk(i) => {
@@ -274,32 +283,58 @@ fn build_facts(ui: &Ui, chosen: &Metric) -> Vec<Fact> {
     let rd = &ui.st.reading;
     match chosen {
         Metric::Cpu => vec![
-            Fact { label: ui.t("Sử dụng", "Utilization"), value: text::percent(rd.cpu, lang) },
-            Fact { label: ui.t("Tiến trình", "Processes"), value: text::count(u64::from(rd.processes), lang) },
-            Fact { label: ui.t("Luồng", "Threads"), value: text::count(u64::from(rd.threads), lang) },
-            Fact { label: ui.t("Handle", "Handles"), value: text::count(u64::from(rd.handles), lang) },
-            Fact { label: ui.t("Thời gian chạy", "Uptime"), value: text::uptime(rd.uptime, lang) },
-            Fact { label: ui.t("Bộ xử lý", "Processors"), value: text::count(rd.cores.len() as u64, lang) },
+            Fact { label: ui.t("Sử dụng", "Utilization").into(), value: text::percent(rd.cpu, lang) },
+            Fact { label: ui.t("Tiến trình", "Processes").into(), value: text::count(u64::from(rd.processes), lang) },
+            Fact { label: ui.t("Luồng", "Threads").into(), value: text::count(u64::from(rd.threads), lang) },
+            Fact { label: ui.t("Handle", "Handles").into(), value: text::count(u64::from(rd.handles), lang) },
+            Fact { label: ui.t("Thời gian chạy", "Uptime").into(), value: text::uptime(rd.uptime, lang) },
+            Fact { label: ui.t("Bộ xử lý", "Processors").into(), value: text::count(rd.cores.len() as u64, lang) },
         ],
         Metric::Memory => vec![
-            Fact { label: ui.t("Đang dùng", "In use"), value: text::bytes(rd.memory_used, lang) },
-            Fact { label: ui.t("Khả dụng", "Available"), value: text::bytes(rd.memory_total.saturating_sub(rd.memory_used), lang) },
-            Fact { label: ui.t("Bộ nhớ đệm", "Cached"), value: text::bytes(rd.cached, lang) },
-            Fact { label: ui.t("Đã cấp phát", "Committed"), value: format!("{} / {}", text::bytes(rd.committed, lang), text::bytes(rd.commit_limit, lang)) },
+            Fact { label: ui.t("Đang dùng", "In use").into(), value: text::bytes(rd.memory_used, lang) },
+            Fact { label: ui.t("Khả dụng", "Available").into(), value: text::bytes(rd.memory_total.saturating_sub(rd.memory_used), lang) },
+            Fact { label: ui.t("Bộ nhớ đệm", "Cached").into(), value: text::bytes(rd.cached, lang) },
+            Fact { label: ui.t("Đã cấp phát", "Committed").into(), value: format!("{} / {}", text::bytes(rd.committed, lang), text::bytes(rd.commit_limit, lang)) },
         ],
         Metric::Disk(i) => rd.disks.iter().find(|d| d.index == *i).map_or_else(Vec::new, |d| {
             vec![
-                Fact { label: ui.t("Hoạt động", "Active time"), value: text::percent(d.active, lang) },
-                Fact { label: ui.t("Tốc độ đọc", "Read"), value: text::rate(d.read, lang) },
-                Fact { label: ui.t("Tốc độ ghi", "Write"), value: text::rate(d.write, lang) },
+                Fact { label: ui.t("Hoạt động", "Active time").into(), value: text::percent(d.active, lang) },
+                Fact { label: ui.t("Tốc độ đọc", "Read").into(), value: text::rate(d.read, lang) },
+                Fact { label: ui.t("Tốc độ ghi", "Write").into(), value: text::rate(d.write, lang) },
             ]
         }),
-        Metric::Net(name) => rd
-            .nets
-            .iter()
-            .find(|n| n.name == *name)
-            .map_or_else(Vec::new, |n| vec![Fact { label: ui.t("Nhận", "Received"), value: text::rate(n.down, lang) }, Fact { label: ui.t("Gửi", "Sent"), value: text::rate(n.up, lang) }]),
+        Metric::Gpu(luid) => rd.gpus.iter().find(|g| g.luid == *luid).map_or_else(Vec::new, |g| {
+            let of = |(used, all): (u64, u64)| if all > 0 { format!("{} / {}", text::bytes(used, lang), text::bytes(all, lang)) } else { text::bytes(used, lang) };
+            let mut facts = vec![
+                Fact { label: ui.t("Sử dụng", "Utilization").into(), value: text::percent(g.busy, lang) },
+                Fact { label: ui.t("Bộ nhớ riêng", "Dedicated memory").into(), value: of(g.dedicated) },
+                Fact { label: ui.t("Bộ nhớ chung", "Shared memory").into(), value: of(g.shared) },
+            ];
+            // Always the same ones first, so that they do not change places every second.
+            for kind in ["3D", "VideoDecode", "Copy"] {
+                if let Some((_, v)) = g.engines.iter().find(|(k, _)| k == kind) {
+                    facts.push(Fact { label: engine(ui, kind).into(), value: text::percent(*v, lang) });
+                }
+            }
+            facts
+        }),
+        Metric::Net(name) => rd.nets.iter().find(|n| n.name == *name).map_or_else(Vec::new, |n| {
+            vec![Fact { label: ui.t("Nhận", "Received").into(), value: text::rate(n.down, lang) }, Fact { label: ui.t("Gửi", "Sent").into(), value: text::rate(n.up, lang) }]
+        }),
     }
+}
+
+/// What a part of a graphics card does, in words.
+fn engine(ui: &Ui, kind: &str) -> String {
+    match kind {
+        "Copy" => ui.t("Sao chép", "Copy"),
+        "VideoDecode" => ui.t("Giải mã video", "Video decode"),
+        "VideoEncode" => ui.t("Mã hóa video", "Video encode"),
+        "VideoProcessing" => ui.t("Xử lý video", "Video processing"),
+        "" => ui.t("Khác", "Other"),
+        other => other,
+    }
+    .to_string()
 }
 
 fn draw_facts(ui: &Ui, mut r: Rect, facts: &[Fact], cols: usize) {
@@ -311,7 +346,7 @@ fn draw_facts(ui: &Ui, mut r: Rect, facts: &[Fact], cols: usize) {
         let cells = row_r.columns(cols, GAP);
         for (fact, mut cell) in chunk.iter().zip(cells) {
             let lbl = cell.cut_top(16.0);
-            ui.text(fact.label, lbl, 12.0, 400, ui.pal.dim, Align::Left);
+            ui.text(&fact.label, lbl, 12.0, 400, ui.pal.dim, Align::Left);
             ui.text(&fact.value, cell, 16.0, 500, ui.pal.text, Align::Left);
         }
     }

@@ -1,47 +1,53 @@
-//! The three round buttons at the left of a title bar, as on a Mac: close, minimise, zoom. The geometry needs no screen;
-//! the drawing is shared by every window.
+//! The three round buttons at the right of a title bar: minimise, zoom, close. They look as on a Mac and are where Windows
+//! has them, as far apart as those that `buttons.exe` lays over other programs. The geometry needs no screen; the drawing is
+//! shared by every window.
 use smooth_shapes::{rect, Rect};
 
-pub const DIAMETER: f32 = 12.0;
-/// The middle of the first button.
-const FIRST: f32 = 22.0;
+pub const DIAMETER: f32 = 13.0;
+/// From the right edge of the window to the middle of the last button.
+const LAST: f32 = 22.0;
 /// From one middle to the next.
-const STEP: f32 = 20.0;
-/// What takes the click of one button. They touch, so nothing between two of them moves the window.
-const HIT: (f32, f32) = (STEP, 28.0);
-/// Where the last click area ends.
-pub const END: f32 = FIRST + 2.0 * STEP + STEP / 2.0;
+const STEP: f32 = 21.0;
+/// How far below its middle a button still takes the click.
+const BELOW: f32 = 14.0;
+/// How much of the title bar the click areas take up.
+pub const WIDTH: f32 = LAST + 2.0 * STEP + STEP / 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Light {
-    Close,
     Minimise,
     Zoom,
+    Close,
 }
 
 /// From left to right.
-pub const ALL: [Light; 3] = [Light::Close, Light::Minimise, Light::Zoom];
+pub const ALL: [Light; 3] = [Light::Minimise, Light::Zoom, Light::Close];
 
 impl Light {
-    pub fn center_x(self) -> f32 {
-        FIRST + STEP * self as u8 as f32
+    /// In a window this wide.
+    pub fn center_x(self, w: f32) -> f32 {
+        w - LAST - STEP * (2 - self as u8) as f32
     }
 }
 
-/// The click area of a button in a title row whose middle is at `cy`.
-pub fn hit_rect(light: Light, cy: f32) -> Rect {
-    rect(light.center_x() - HIT.0 / 2.0, cy - HIT.1 / 2.0, HIT.0, HIT.1)
+/// The click area of a button in a window `w` wide, with the middle of its title row at `cy`. They touch, so nothing between two of
+/// them moves the window, and reach the edge: in a maximised window the corner of the screen closes it.
+pub fn hit_rect(light: Light, w: f32, cy: f32) -> Rect {
+    let x = light.center_x(w) - STEP / 2.0;
+    let right = if light == Light::Close { w } else { x + STEP };
+    rect(x, 0.0, right - x, cy + BELOW)
 }
 
 /// Which button is at a point.
-pub fn at(x: f32, y: f32, cy: f32) -> Option<Light> {
-    ALL.into_iter().find(|&l| hit_rect(l, cy).contains(x, y))
+pub fn at(x: f32, y: f32, w: f32, cy: f32) -> Option<Light> {
+    ALL.into_iter().find(|&l| hit_rect(l, w, cy).contains(x, y))
 }
 
 /// For the ring of the keyboard: the square around the round button, if `spot` is the click area of one.
-pub fn ring_of(spot: Rect) -> Option<Rect> {
-    let light = ALL.into_iter().find(|&l| hit_rect(l, spot.cy()) == spot)?;
-    Some(rect(light.center_x() - DIAMETER / 2.0, spot.cy() - DIAMETER / 2.0, DIAMETER, DIAMETER))
+pub fn ring_of(spot: Rect, w: f32) -> Option<Rect> {
+    let cy = spot.bottom() - BELOW;
+    let light = ALL.into_iter().find(|&l| hit_rect(l, w, cy) == spot)?;
+    Some(rect(light.center_x(w) - DIAMETER / 2.0, cy - DIAMETER / 2.0, DIAMETER, DIAMETER))
 }
 
 /// The two triangles of the zoom button, from its middle. They point outwards, and at each other when maximised.
@@ -74,11 +80,11 @@ pub fn grey(pal: &smooth_shapes::color::Palette) -> smooth_shapes::color::Color 
 #[cfg(windows)]
 pub fn draw(p: &smooth_compose::Painter, cy: f32, look: &Look) {
     use smooth_shapes::color::{rgb, Color};
-    let r = DIAMETER / 2.0;
+    let (r, w) = (DIAMETER / 2.0, p.area().right());
     // One pixel of the screen, but never so thin that it fades away.
     let hair = (1.0 / p.scale).clamp(0.5, 1.0);
     for light in ALL {
-        let x = light.center_x();
+        let x = light.center_x(w);
         let around = rect(x - r, cy - r, DIAMETER, DIAMETER);
         let (mut fill, mut ink) = match light {
             Light::Close => (rgb(0xff5f57), rgb(0x6e0a04)),
@@ -125,40 +131,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_click_areas_touch_and_are_large_enough() {
+    fn the_click_areas_touch_and_reach_the_corner() {
+        const W: f32 = 800.0;
+        assert_eq!(ALL.map(|l| l.center_x(W)), [736.0, 757.0, 778.0]);
         for l in ALL {
-            let r = hit_rect(l, 22.0);
-            assert!(r.w >= 20.0 && r.h >= 28.0);
-            assert_eq!(r.center_point(), (l.center_x(), 22.0));
+            let r = hit_rect(l, W, 22.0);
+            assert!(r.w >= 20.0 && r.h >= 28.0 && r.contains(l.center_x(W), 22.0));
         }
-        assert_eq!(ALL.map(Light::center_x), [22.0, 42.0, 62.0]);
         for pair in ALL.windows(2) {
-            assert_eq!(hit_rect(pair[0], 22.0).right(), hit_rect(pair[1], 22.0).x);
+            assert_eq!(hit_rect(pair[0], W, 22.0).right(), hit_rect(pair[1], W, 22.0).x);
         }
-        assert_eq!(hit_rect(Light::Zoom, 22.0).right(), END);
+        assert_eq!(hit_rect(Light::Minimise, W, 22.0).x, W - WIDTH);
+        assert_eq!(at(799.5, 0.0, W, 22.0), Some(Light::Close));
     }
 
     #[test]
     fn a_point_finds_its_button() {
-        let mut x = 12.0;
-        while x < END {
-            assert!(at(x, 28.0, 28.0).is_some(), "a gap at {x}");
+        let mut x = 725.5;
+        while x < 800.0 {
+            assert!(at(x, 28.0, 800.0, 28.0).is_some(), "a gap at {x}");
             x += 0.25;
         }
-        assert_eq!(at(12.0, 28.0, 28.0), Some(Light::Close));
-        assert_eq!(at(31.9, 28.0, 28.0), Some(Light::Close));
-        assert_eq!(at(32.0, 28.0, 28.0), Some(Light::Minimise));
-        assert_eq!(at(52.0, 28.0, 28.0), Some(Light::Zoom));
-        for (x, y) in [(11.9, 28.0), (72.0, 28.0), (22.0, 13.9), (22.0, 42.0), (-20.0, 28.0), (22.0, -5.0)] {
-            assert_eq!(at(x, y, 28.0), None, "{x} {y}");
+        assert_eq!(at(746.4, 28.0, 800.0, 28.0), Some(Light::Minimise));
+        assert_eq!(at(746.5, 28.0, 800.0, 28.0), Some(Light::Zoom));
+        assert_eq!(at(767.5, 28.0, 800.0, 28.0), Some(Light::Close));
+        for (x, y) in [(725.4, 28.0), (800.0, 28.0), (778.0, 42.0), (22.0, 28.0), (778.0, -5.0)] {
+            assert_eq!(at(x, y, 800.0, 28.0), None, "{x} {y}");
         }
     }
 
     #[test]
     fn the_ring_is_round_and_only_for_these() {
-        assert_eq!(ring_of(hit_rect(Light::Minimise, 22.0)), Some(rect(36.0, 16.0, 12.0, 12.0)));
-        assert_eq!(ring_of(rect(100.0, 8.0, 20.0, 28.0)), None);
-        assert_eq!(ring_of(rect(12.0, 8.0, 40.0, 28.0)), None);
+        for l in ALL {
+            assert_eq!(ring_of(hit_rect(l, 800.0, 22.0), 800.0), Some(rect(l.center_x(800.0) - 6.5, 15.5, 13.0, 13.0)));
+        }
+        assert_eq!(ring_of(rect(100.0, 8.0, 20.0, 28.0), 800.0), None);
+        assert_eq!(ring_of(rect(725.5, 8.0, 42.0, 28.0), 800.0), None);
     }
 
     #[test]

@@ -527,7 +527,10 @@ impl App {
                 self.close(false);
                 crate::pick::colour(&self.link);
             }
+            // Nobody is to be left without a taskbar.
+            Act::Quit if os::own::alone() => self.back_to_explorer(),
             Act::Quit => self.quit(),
+            Act::RestartExplorer if os::own::alone() => self.back_to_explorer(),
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();

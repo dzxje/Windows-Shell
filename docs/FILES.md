@@ -1,8 +1,11 @@
 # The file manager
 
-`files.exe` is a window of its own, in the look of the bar. It shares the crates `motion`, `shapes`, `compose`, and does not need the bar to run.
+`WindowsShell.exe --files [folder]` opens the file manager, in the look of the bar. When the taskbar of Windows Shell is running, the window
+runs on a thread of its own in the same process (and a panic in it ends only that window); otherwise it runs alone in its own process.
+`WindowsShell.exe --quit` closes it too, except while a copy is running, when it stays until it is done. It shares the crates `motion`,
+`shapes`, `compose`, and does not need the bar to run.
 
-Its window buttons are three round ones at the left, as on a Mac (`crates/window`, `lights`, shared with Tasks and Settings); the
+Its window buttons are three round ones at the right, coloured as on a Mac (`crates/window`, `lights`, shared with Tasks and Settings); the
 green one still offers Windows' snap layouts. The look is quiet: what is chosen has a soft tint of the accent, and hairlines stand
 where there were boxes.
 
@@ -25,8 +28,8 @@ from other programs. As in Explorer they move within a drive and are copied acro
 |---|---|
 | `crates/files-core` | Entries, sorting, grouping, searching, selection, tabs with their history, paths and breadcrumbs, names, sizes and dates as text. No Windows, no drawing. |
 | `crates/files/src/os` | Reading folders, watching them, drives, known folders, icons, thumbnails, file jobs, clipboard, the menu of Windows. No drawing. |
-| `crates/files/src` | The window, the views, input. |
+| `crates/files/src` | Library called by `crates/app`: the window, the views, input. |
 
 In `crates/files/src`: `win` is the window and its messages, `app` takes them and the workers' answers, `state` is what is shown, `views`
-paint it and say what can be clicked, `screen` holds the visuals. `files --render <view> out.png [light] [vi|en]` draws the window with
-invented folders into a picture, without opening it. Settings are in `config.txt` under `%LOCALAPPDATA%\Smooth\Files`.
+paint it and say what can be clicked, `screen` holds the visuals. `WindowsShell.exe --files --render <view> out.png [light] [vi|en]` draws
+the window with invented folders into a picture, without opening it. Settings are in `config.txt` under `%LOCALAPPDATA%\Smooth\Files`.

@@ -3,6 +3,7 @@
 use crate::image::{self, Pixels};
 use crate::util::{hwnd, id, text};
 use crate::Post;
+use crate::{appbar, own};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
@@ -345,6 +346,9 @@ fn appbar_needs_remarshal(cb_data: u32, msg: &AppBarMsg) -> bool {
 /// in-process, elevated, and third-party AppBar calls (`ABM_QUERYPOS`, `ABM_SETPOS`, etc.) all
 /// succeed and receive Explorer's updated rectangle back.
 unsafe fn forward_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
+    if own::alone() {
+        return unsafe { answer_appbar(c) };
+    }
     let raw = || forward(WM_COPYDATA, w, LPARAM(c as *const _ as isize));
     if c.lpData.is_null() || c.cbData as usize != size_of::<AppBarMsg>() {
         return raw();
@@ -393,11 +397,46 @@ unsafe fn forward_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
     LRESULT(out as isize)
 }
 
+/// The same, answered by ourselves.
+unsafe fn answer_appbar(c: &COPYDATASTRUCT) -> LRESULT {
+    if c.lpData.is_null() || c.cbData as usize != size_of::<AppBarMsg>() {
+        return LRESULT(0);
+    }
+    unsafe {
+        let msg = std::ptr::read_unaligned(c.lpData as *const AppBarMsg);
+        let (d, r) = (msg.data, msg.data.rect);
+        if d.size as usize != size_of::<AppBarDataV2>() {
+            return LRESULT(0);
+        }
+        let mut ask = appbar::Ask { window: d.hwnd as i32 as isize, message: d.callback, edge: d.edge, area: [r.left, r.top, r.right, r.bottom], param: d.param as isize };
+        let (answer, new) = appbar::answer(msg.message, &mut ask);
+        // What changed goes back in a block that both can see.
+        if let Some(sh) = (new && msg.shared != 0 && msg.source_pid != 0).then(sh_shared).flatten() {
+            let p = (sh.lock)(msg.shared as *mut c_void, msg.source_pid) as *mut AppBarDataV2;
+            if !p.is_null() {
+                let [left, top, right, bottom] = ask.area;
+                std::ptr::write_unaligned(p, AppBarDataV2 { rect: RECT { left, top, right, bottom }, ..d });
+                let _ = (sh.unlock)(p as *mut c_void);
+            }
+        }
+        LRESULT(answer)
+    }
+}
+
 /// Programs look on the first taskbar for the window that keeps the list of tasks. Without it `ITaskbarList` refuses to
 /// work at all, which some programs do not survive. Explorer still has one, and a new one whenever it starts again.
 unsafe fn lend_tasks(h: HWND) -> isize {
     const NAME: PCWSTR = w!("TaskbandHWND");
     unsafe {
+        if own::alone() {
+            // Any window will do for those that only want one to be there: it says nothing to what it does not know.
+            if GetPropW(h, NAME).is_invalid() {
+                if let Ok(child) = GetWindow(h, GW_CHILD) {
+                    let _ = SetPropW(h, NAME, Some(HANDLE(child.0)));
+                }
+            }
+            return id(h);
+        }
         let bar = explorer();
         let real = bar.map(|e| GetPropW(e, NAME)).unwrap_or_default();
         if real != GetPropW(h, NAME) {
@@ -410,6 +449,9 @@ unsafe fn lend_tasks(h: HWND) -> isize {
 const RAISE: usize = 1;
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    crate::one::caught(m, || unsafe { answer(h, m, w, l) }).unwrap_or_default()
+}
+unsafe fn answer(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match m {
             WM_COPYDATA => {
@@ -448,7 +490,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 ok
             }
+            WM_DISPLAYCHANGE if own::alone() => {
+                appbar::apply();
+                LRESULT(0)
+            }
             WM_TIMER => {
+                if own::alone() {
+                    appbar::tidy();
+                }
                 let bar = lend_tasks(h);
                 // Explorer raises its own window now and then; whoever is in front gets the icons.
                 let mut first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
@@ -482,7 +531,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 LRESULT(0)
             }
             // Everything else that programs ask of the taskbar goes to the real one.
-            _ if m >= WM_USER => forward(m, w, l),
+            _ if m >= WM_USER && !own::alone() => forward(m, w, l),
             _ => DefWindowProcW(h, m, w, l),
         }
     }

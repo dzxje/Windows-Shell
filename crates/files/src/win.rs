@@ -2,6 +2,7 @@
 //! is called back in the middle of something else.
 use crate::look::{self, Spot};
 use crate::os::util::{hwnd, id};
+use smooth_platform::one::{self, Kind};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -289,6 +290,10 @@ pub fn ime_at(window: isize, x: i32, y: i32, height: i32) {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    one::caught(m, || unsafe { answer(h, m, w, l) }).unwrap_or_default()
+}
+
+unsafe fn answer(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     // The context menu of Windows draws some of its items through us.
     if let Some(answer) = crate::os::menu::forward(m, w, l) {
         return answer;
@@ -461,6 +466,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_CLOSE => push(Ev::Close),
             WM_DESTROY => {
                 crate::uia::forget(id(h));
+                one::unmark(id(h));
                 PostQuitMessage(0);
             }
             _ => return DefWindowProcW(h, m, w, l),
@@ -479,17 +485,18 @@ fn reachable(s: &Spot) -> bool {
 pub fn create(title: &str) -> Result<isize> {
     unsafe {
         let hi = GetModuleHandleW(None)?;
-        let class = w!("SmoothFiles");
+        let class = Kind::Files.class();
         let wc = WNDCLASSW {
             style: CS_DBLCLKS,
             lpfnWndProc: Some(proc),
             hInstance: hi.into(),
             lpszClassName: class,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
-            hIcon: LoadIconW(Some(hi.into()), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default(),
+            hIcon: LoadIconW(Some(hi.into()), PCWSTR(std::ptr::without_provenance(Kind::Files.icon().into()))).unwrap_or_default(),
             ..Default::default()
         };
-        if RegisterClassW(&wc) == 0 {
+        // The one before in this process may have done it.
+        if RegisterClassW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
             return Err(Error::from_thread());
         }
         let h = CreateWindowExW(
@@ -506,6 +513,7 @@ pub fn create(title: &str) -> Result<isize> {
             Some(hi.into()),
             None,
         )?;
+        one::mark(id(h), Kind::Files, title);
         let on = BOOL(1);
         let _ = DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &on as *const _ as _, 4);
         let round = DWMWCP_ROUND;
@@ -537,7 +545,7 @@ pub fn show(window: isize, saved: Option<Spot>) {
                 let _ = ShowWindow(h, SW_SHOWNORMAL);
             }
         }
-        let _ = SetForegroundWindow(h);
+        smooth_platform::util::foreground(h);
     }
 }
 

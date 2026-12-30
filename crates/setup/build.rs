@@ -2,9 +2,9 @@
 //! task dialog is not there.
 fn main() {
     println!("cargo:rerun-if-changed=res");
-    println!("cargo:rerun-if-changed=../shell/res/barely.ico");
+    println!("cargo:rerun-if-changed=../app/res/shell.ico");
     let mut r = winresource::WindowsResource::new();
-    r.set_icon("../shell/res/barely.ico")
+    r.set_icon("../app/res/shell.ico")
         .set_manifest_file("res/setup.manifest")
         .set("ProductName", "Windows Shell")
         .set("FileDescription", "Windows Shell Setup")

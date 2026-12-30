@@ -16,12 +16,11 @@ use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
 use windows::core::*;
 use windows::Win32::Foundation::E_INVALIDARG;
-use windows::Win32::System::WinRT::*;
 
 /// The room of wallpaper around the window.
 const AROUND: f32 = 40.0;
 
-pub const VIEWS: &str = "list grid menu rename deleted thispc narrow empty error";
+pub const VIEWS: &str = "list grid menu rename deleted thispc details narrow empty error";
 
 fn scene(view: &str, lang: Lang, look: Look) -> Option<State> {
     let size = if view == "narrow" { (726.0, 720.0) } else { (1180.0, 720.0) };
@@ -49,6 +48,10 @@ fn scene(view: &str, lang: Lang, look: Look) -> Option<State> {
             select(&mut st, &three[..1]);
             let items = menus::context(&st, true);
             st.menu = Some(Menu { items, at: (470.0, 210.0), width: 232.0, focus: Some(0) });
+        }
+        "details" => {
+            st.config.details = true;
+            select(&mut st, &three[..1]);
         }
         "rename" => {
             select(&mut st, &["Kế hoạch ra mắt.docx"]);
@@ -97,8 +100,8 @@ fn window(p: &mut Painter, st: &State) {
     let c = st.pal;
     let (w, h) = st.size;
     let all = rect(0.0, 0.0, w, h);
-    p.fill(all, 24.0, c.solid.alpha(if st.look.solid { 1.0 } else { 0.78 }));
-    p.stroke(all, 24.0, 1.0, c.rim);
+    p.fill(all, 10.0, c.solid);
+    p.stroke(all, 10.0, 1.0, c.rim);
     let panes = st.panes();
     let flow = st.flow();
     let pane = |p: &mut Painter, at: Rect, draw: &dyn Fn(&mut Ui)| {
@@ -113,7 +116,7 @@ fn window(p: &mut Painter, st: &State) {
     pane(p, body, &|ui| views::list::rows(ui, st, &flow, body.w, 0.0, body.h));
     p.unclip();
     if let Some((top, len)) = thumb(0.0, flow.height, body.h, body.h - 8.0) {
-        p.fill(rect(body.right() - 6.0, body.y + 4.0 + top, 3.0, len), 1.5, c.text.alpha(0.24));
+        p.fill(rect(body.right() - 4.0, body.y + 4.0 + top, 3.0, len), 1.5, c.text.alpha(0.24));
     }
     if let Some(d) = panes.details {
         pane(p, d, &|ui| views::details::paint(ui, st, d.w, d.h));
@@ -134,15 +137,13 @@ pub fn run(args: &[String]) -> Result<()> {
     let (mut look, mut lang, mut scale) = (Look::default(), Lang::Vi, 2.0f32);
     for a in rest {
         match a.as_str() {
-            "light" => (look.dark, look.accent) = (false, rgb(0x3b82f6)),
+            "light" => look.dark = false,
             "vi" => lang = Lang::Vi,
             "en" => lang = Lang::En,
             other => scale = other.strip_prefix("scale=").and_then(|s| s.parse().ok()).filter(|s| (0.5..=4.0).contains(s)).ok_or_else(|| Error::new(E_INVALIDARG, format!("unknown: {other}")))?,
         }
     }
-    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
-    let options = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
-    let _queue = unsafe { CreateDispatcherQueueController(options)? };
+    let _thread = smooth_compose::thread::Thread::new()?;
     let st = scene(view, lang, look).ok_or_else(|| Error::new(E_INVALIDARG, format!("views: {VIEWS}")))?;
     let gfx = Gfx::new()?;
     let (w, h) = (st.size.0 + 2.0 * AROUND, st.size.1 + 2.0 * AROUND);
@@ -152,7 +153,7 @@ pub fn run(args: &[String]) -> Result<()> {
         for i in 1..=6 {
             let grow = i as f32 * 3.0;
             let under = rect(AROUND, AROUND, st.size.0, st.size.1).inset(-grow, -grow).offset(0.0, 8.0);
-            p.fill(under, 24.0 + grow, Color::BLACK.alpha(if st.look.dark { 0.06 } else { 0.025 }));
+            p.fill(under, 10.0 + grow, Color::BLACK.alpha(if st.look.dark { 0.06 } else { 0.025 }));
         }
         p.inner(rect(AROUND, AROUND, st.size.0, st.size.1), |p| window(p, &st));
     })?;

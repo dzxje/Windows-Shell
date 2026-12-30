@@ -33,10 +33,14 @@ jobs:
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p smooth-shell -p files -p tasks -p settings -p setup
+      - run: cargo build --release --locked -p windows-shell -p setup
       - name: It says what it should
-        run: test "$(target/release/barely.exe --version | tr -d '\r')" = "Barely ${TAG#v}"
-      - run: mkdir out && cp target/release/{barely.exe,files.exe,tasks.exe,settings.exe,setup.exe} notes.md out && cd out && sha256sum -t barely.exe files.exe tasks.exe settings.exe setup.exe > SHA256SUMS.txt
+        run: test "$(target/release/WindowsShell.exe --version | tr -d '\r')" = "Windows Shell ${TAG#v}"
+      # Copies up to 0.6.0-vi.6 look for smooth.exe, and 0.6.0-vi.7 for barely.exe. It is the same program.
+      - run: |
+          mkdir out && cp target/release/{WindowsShell.exe,setup.exe} notes.md out && cd out
+          cp WindowsShell.exe barely.exe && cp WindowsShell.exe smooth.exe
+          sha256sum -t WindowsShell.exe setup.exe barely.exe smooth.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -72,10 +76,9 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: |
-            out/barely.exe
-            out/files.exe
-            out/tasks.exe
-            out/settings.exe
+            out/WindowsShell.exe
             out/setup.exe
+            out/barely.exe
+            out/smooth.exe
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/barely.exe out/files.exe out/tasks.exe out/settings.exe out/setup.exe out/SHA256SUMS.txt --verify-tag --title "Barely ${TAG#v}" --notes-file out/notes.md
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/WindowsShell.exe out/setup.exe out/barely.exe out/smooth.exe out/SHA256SUMS.txt --verify-tag --title "Windows Shell ${TAG#v}" --notes-file out/notes.md

@@ -2,6 +2,8 @@
 //! reads it later, so nothing is ever called back in the middle of something else.
 use smooth_core::claude::Told;
 use smooth_core::shortcuts::{Chord, Deed};
+pub use smooth_platform::one::{call, there, Call};
+use smooth_platform::one::{call_message, HOST};
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -75,12 +77,6 @@ pub enum Ev {
     Drop(isize, (i32, i32), Vec<String>, Option<String>),
     /// A screen reader or another tool wants something from the place with this number.
     Ask(isize, usize, crate::uia::Ask),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Call {
-    Show = 1,
-    Quit = 2,
 }
 
 thread_local! {
@@ -160,12 +156,11 @@ pub fn text_cursor(on: bool) {
     }
 }
 
-/// Copies up to 0.6.0-vi.6 and this one talk to each other by the names of this message and of the classes below, so they stay as they were.
-fn call_message() -> u32 {
-    unsafe { RegisterWindowMessageW(w!("SmoothShellCall")) }
+unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    smooth_platform::one::caught(m, || unsafe { answer(h, m, w, l) }).unwrap_or_default()
 }
 
-unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+unsafe fn answer(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let me = id(h);
         let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
@@ -310,6 +305,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_HOTKEY => push(Ev::Hotkey(w.0)),
             WM_COPYDATA => {
+                if (l.0 as *const COPYDATASTRUCT).as_ref().is_some_and(smooth_platform::one::asked) {
+                    return LRESULT(1);
+                }
                 let told = (l.0 as *const COPYDATASTRUCT).as_ref().filter(|d| d.dwData == TOLD && !d.lpData.is_null() && d.cbData <= 4096);
                 let told = told.and_then(|d| serde_json::from_slice(std::slice::from_raw_parts(d.lpData as *const u8, d.cbData as usize)).ok());
                 let Some(t) = told else { return LRESULT(0) };
@@ -323,7 +321,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             _ if m == shell && shell != 0 && w.0 == HSHELL_GETMINRECT as usize => return LRESULT(aim(l) as isize),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
-            _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
+            _ if m == call && call != 0 => push(Ev::Call([Call::Quit, Call::Leave, Call::Buttons, Call::Explorer].into_iter().find(|c| *c as usize == w.0).unwrap_or(Call::Show))),
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
@@ -331,7 +329,6 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 pub const CLASS: PCWSTR = w!("SmoothShell");
-const HOST: PCWSTR = w!("SmoothShellHost");
 
 pub fn register() -> Result<()> {
     unsafe {
@@ -339,7 +336,8 @@ pub fn register() -> Result<()> {
         IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message()]);
         for name in [CLASS, HOST] {
             let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
-            if RegisterClassW(&wc) == 0 {
+            // The taskbar before in this process may have done it.
+            if RegisterClassW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
         }
@@ -529,10 +527,6 @@ pub fn cancel_ime(h: isize) {
     }
 }
 
-/// Whether an instance is running and has come far enough to be spoken to.
-pub fn there() -> bool {
-    unsafe { FindWindowW(HOST, &home()).is_ok() }
-}
 /// Ask Windows for these keys, wherever they are pressed, in place of those from before. Tells which it would not give.
 pub fn hotkeys(host: isize, all: impl Iterator<Item = (Deed, Chord)>) -> Vec<Deed> {
     let h = Some(HWND(host as _));
@@ -554,16 +548,6 @@ pub fn tell(t: &Told) {
     unsafe {
         let Ok(h) = FindWindowW(HOST, &home()) else { return };
         SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&d as *const _ as isize), SMTO_ABORTIFHUNG, 1000, None);
-    }
-}
-/// Send a request to the instance that is already running.
-pub fn call(c: Call) -> Option<u32> {
-    unsafe {
-        let h = FindWindowW(HOST, &home()).ok()?;
-        let _ = AllowSetForegroundWindow(ASFW_ANY);
-        let mut pid = 0;
-        GetWindowThreadProcessId(h, Some(&mut pid));
-        PostMessageW(Some(h), call_message(), WPARAM(c as usize), LPARAM(0)).ok().map(|_| pid)
     }
 }
 

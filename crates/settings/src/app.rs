@@ -10,20 +10,21 @@ use settings::facts::Sound;
 use settings::page::{Act, Block};
 use settings::search::search;
 use smooth_platform::audio;
+use smooth_platform::one::Kind;
 use smooth_shapes::Rect;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
+use takeover::Part;
 use window::canvas::{self, Canvas, Typed};
 use window::look::Look;
 use window::ui::Spot;
 use window::win::{self, Ev, Program};
-use windows::core::{w, Result, HSTRING};
+use windows::core::Result;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: win::Class = win::Class { name: w!("WindowsShellSettings"), least: (720.0, 460.0), first: (980.0, 680.0) };
-const LANGUAGE: &str = "settings-language.txt";
+const CLASS: win::Class = win::Class { kind: Kind::Settings, least: (720.0, 460.0), first: (980.0, 680.0) };
 /// The repository this copy comes from.
 const SOURCE: &str = "https://github.com/dzxje/Windows-Shell";
 /// How far one notch of the wheel goes.
@@ -52,12 +53,20 @@ struct App {
     follow: bool,
 }
 
+/// Vietnamese where Windows is, English everywhere else.
+fn shown() -> Lang {
+    if smooth_platform::util::shown_language() == "vi" {
+        Lang::Vi
+    } else {
+        Lang::En
+    }
+}
+
 pub fn run(page: Page, lang: Option<Lang>) -> Result<()> {
     // Has to live as long as the thread.
     let _queue = canvas::start_thread()?;
-    let kept = if canvas::kept_english(LANGUAGE) { Lang::En } else { Lang::Vi };
     let look = Look::of_windows();
-    let st = State { page, lang: lang.unwrap_or(kept), look, ..Default::default() };
+    let st = State { page, lang: lang.unwrap_or_else(shown), look, ..Default::default() };
     let h = win::create(&CLASS, st.t("Cài đặt", "Settings"))?;
     win::dress(h, look.pal.dark, look.clear);
     let canvas = Canvas::new(h)?;
@@ -87,10 +96,6 @@ pub fn run(page: Page, lang: Option<Lang>) -> Result<()> {
     // The program goes before the thread's queue does.
     win::run(h, Box::new(app));
     Ok(())
-}
-
-pub fn failed(e: &windows::core::Error) {
-    unsafe { MessageBoxW(None, &HSTRING::from(e.to_string()), w!("Cài đặt"), MB_ICONERROR) };
 }
 
 impl Program for App {
@@ -136,7 +141,7 @@ impl Program for App {
             // Comes before the release of every click, so only the drag ends here.
             Ev::Lost => self.drag = None,
             Ev::Wheel(n) if !self.st.ask => self.scroll_to(self.st.scroll - n * NOTCH),
-            Ev::Wheel(_) => {}
+            Ev::Wheel(_) | Ev::Right(..) => {}
             Ev::Key(k, ctrl, shift) => self.key(k, ctrl, shift),
             Ev::Char(c) => self.char(c),
             Ev::Tick => {}
@@ -220,6 +225,14 @@ impl Program for App {
     }
 }
 
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(a) = &self.audio {
+            let _ = a.send(audio::Cmd::End);
+        }
+    }
+}
+
 impl App {
     fn order(&self, o: Order) {
         let _ = self.orders.send(o);
@@ -234,7 +247,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// Starts the sound thread of the shell for the sound page. It cannot be ended again, so there is only ever one.
+    /// Starts the sound thread of the shell for the sound page. There is only ever one.
     fn listen(&mut self) {
         if self.st.page == Page::Sound && self.audio.is_none() {
             // It says nothing on a computer without an output.
@@ -363,23 +376,25 @@ impl App {
                     self.jump = Some(key);
                 }
             }
-            Act::Language => self.language(self.st.lang == Lang::Vi),
-            Act::English(on) => self.language(on),
             Act::ShellStart => self.order(Order::ShellStart),
             Act::ShellQuit => self.order(Order::ShellQuit),
             Act::ShellSettings => self.order(Order::ShellSettings),
             Act::ShellAutostart(on) => self.order(Order::Autostart(on)),
-            Act::OpenFiles => self.order(Order::Open("files.exe")),
-            Act::OpenTasks => self.order(Order::Open("tasks.exe")),
+            Act::Instead(on) => self.order(Order::Instead(on)),
+            Act::ExplorerNow => self.order(Order::ExplorerNow),
+            Act::OpenFiles => self.order(Order::Open(Kind::Files)),
+            Act::OpenTasks => self.order(Order::Open(Kind::Tasks)),
             Act::Default(true) => {
                 self.st.typing = false;
                 self.st.ask = true;
                 self.st.focus = Some(Act::Cancel);
             }
-            Act::Default(false) | Act::Restore => self.order(Order::Default(false)),
+            Act::Default(false) => self.order(Order::Default(Part::Folders, false)),
+            Act::WinE(on) => self.order(Order::Default(Part::WinE, on)),
+            Act::Restore => self.order(Order::Restore),
             Act::Confirm => {
                 if std::mem::take(&mut self.st.ask) {
-                    self.order(Order::Default(true));
+                    self.order(Order::Default(Part::Folders, true));
                 }
                 self.st.focus = None;
             }
@@ -390,10 +405,11 @@ impl App {
             Act::View { grid } => self.order(Order::Files(Change::Grid(grid))),
             Act::Details(on) => self.order(Order::Files(Change::Details(on))),
             Act::Hidden(on) => self.order(Order::Files(Change::Hidden(on))),
-            Act::FilesEnglish(on) => self.order(Order::Files(Change::English(on))),
             Act::AppsDark(on) => self.order(Order::Look(personal::Value::AppsDark, on)),
             Act::SystemDark(on) => self.order(Order::Look(personal::Value::SystemDark, on)),
             Act::Transparency(on) => self.order(Order::Look(personal::Value::Transparency, on)),
+            Act::Buttons(on) => self.order(Order::Buttons(on)),
+            Act::ButtonsAll => self.order(Order::ButtonsAll),
             Act::Mute(on) => self.order(Order::Mute(on)),
             Act::VolumeStep(by) => self.volume_step(by),
             Act::Device(id) => {
@@ -418,12 +434,6 @@ impl App {
         }
     }
 
-    fn language(&mut self, english: bool) {
-        self.st.lang = if english { Lang::En } else { Lang::Vi };
-        let _ = unsafe { SetWindowTextW(self.h, &HSTRING::from(self.st.t("Cài đặt", "Settings"))) };
-        canvas::keep_language(LANGUAGE, english);
-    }
-
     /// Everything that can have the keyboard, in the order Tab takes it, whether or not it is scrolled into view.
     fn order_of_tab(&self) -> Vec<Act> {
         if self.st.ask {
@@ -434,7 +444,6 @@ impl App {
             all.push(Act::ClearSearch);
         }
         all.extend(Page::ALL.into_iter().map(Act::Page));
-        all.push(Act::Language);
         for b in self.st.blocks() {
             if let Block::Row(r) = b {
                 all.extend(r.acts());

@@ -35,6 +35,8 @@ pub enum Key {
     Mute,
     /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
     Native(u16, bool),
+    /// Win+E, when it is to open our own file manager.
+    Files,
 }
 
 /// Handle standalone Win while leaving Win combinations to Windows.
@@ -46,6 +48,8 @@ pub static CLIPS: AtomicBool = AtomicBool::new(false);
 /// The notification-area icons are ours, so Win+B is too.
 pub static TRAY: AtomicBool = AtomicBool::new(false);
 pub static NOTES: AtomicBool = AtomicBool::new(false);
+/// Win+E opens our own file manager. Newer versions of Windows 11 ask nobody what it is to open.
+pub static FILES: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
@@ -117,10 +121,13 @@ struct On {
     clips: bool,
     tray: bool,
     notes: bool,
+    files: bool,
     switching: bool,
     /// Windows refuses the keys we would slip in. Some games see to that, even while they are minimised. Then the only
     /// way to keep its Start menu closed is not to tell it about Win at all.
     deaf: bool,
+    /// There is no Explorer that hears the shortcuts of Windows, so all that we can do are ours.
+    alone: bool,
 }
 
 /// The modifiers as Windows sees them.
@@ -276,6 +283,7 @@ impl Machine {
             if !self.alt && !ctrl {
                 let k = match vk {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
+                    0x45 if on.files && !self.shift => Some(Key::Files),
                     _ if !on.win => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
@@ -293,6 +301,10 @@ impl Machine {
             }
             if down {
                 self.used = true;
+            }
+            if on.alone && !self.alt && !ctrl && (native(v, self.shift) || !self.shift && explorers(v)) {
+                self.kept = true;
+                return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(Key::Native(vk, self.shift)) };
             }
             if self.hidden {
                 self.win_at = now;
@@ -313,6 +325,11 @@ fn native(v: VIRTUAL_KEY, shift: bool) -> bool {
     } else {
         matches!(v, VK_D | VK_E | VK_G | VK_I | VK_L | VK_M | VK_P | VK_R | VK_UP | VK_DOWN)
     }
+}
+
+/// Those that Explorer does and Windows without it does not.
+fn explorers(v: VIRTUAL_KEY) -> bool {
+    matches!(v, VK_X | VK_LEFT | VK_RIGHT | VK_U | VK_K | VK_PAUSE)
 }
 
 thread_local! {
@@ -343,6 +360,9 @@ pub fn busy() -> bool {
 }
 
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    crate::one::caught(0, || unsafe { heard(code, w, l) }).unwrap_or_default()
+}
+unsafe fn heard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
@@ -357,9 +377,11 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     clips: CLIPS.load(Relaxed),
                     tray: TRAY.load(Relaxed),
                     notes: NOTES.load(Relaxed),
+                    files: FILES.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
                     // Tried out before it matters: once Windows has seen Win it is too late.
                     deaf: down && matches!(VIRTUAL_KEY(k.vkCode as u16), VK_LWIN | VK_RWIN) && !mask_key(),
+                    alone: crate::own::alone(),
                 };
                 let v = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
@@ -462,7 +484,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, tray: true, notes: true, switching: false, deaf: false };
+    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, tray: true, notes: true, files: false, switching: false, deaf: false, alone: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
     }
@@ -484,8 +506,23 @@ mod tests {
         }
     }
     #[test]
+    fn win_e_opens_our_files_when_asked_to() {
+        let keys = [(LWIN, true), (VK_E.0, true), (VK_E.0, true), (VK_E.0, false), (LWIN, false)];
+        for win in [false, true] {
+            let v = run(&mut Machine::default(), &On { files: true, win, ..ALL }, &keys);
+            assert_eq!((v[1].key, v[1].swallow, v[1].mask), (Some(Key::Files), true, true));
+            assert_eq!((v[2].key, v[2].swallow, v[3].swallow), (None, true, true), "once, however long it is held");
+            assert_eq!(v[4].key, None, "Start stays closed");
+        }
+        // With Shift, Ctrl or Alt it is another shortcut.
+        for with in [VK_LSHIFT.0, VK_LCONTROL.0, ALT] {
+            let v = run(&mut Machine::default(), &On { files: true, ..ALL }, &[(LWIN, true), (with, true), (VK_E.0, true)]);
+            assert_eq!(v[2], Verdict::default());
+        }
+    }
+    #[test]
     fn game_mode_keeps_win_combinations_native() {
-        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, tray: false, switching: false, deaf: false };
+        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, files: false, tray: false, switching: false, deaf: false, alone: false };
         for win in [LWIN, VK_RWIN.0] {
             let press = [(win, true), (win, false)];
             assert_eq!(run(&mut Machine::default(), &on, &press)[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
@@ -496,6 +533,21 @@ mod tests {
         }
         let keys = [(ALT, true), (TAB, true), (TAB, false), (ALT, false), (VK_VOLUME_UP.0, true), (VK_VOLUME_UP.0, false)];
         assert!(run(&mut Machine::default(), &on, &keys).iter().all(|v| *v == Verdict::default()));
+    }
+    #[test]
+    fn without_explorer_its_shortcuts_are_ours() {
+        let on = On { alone: true, ..ALL };
+        for k in [VK_R, VK_D, VK_E, VK_X, VK_LEFT] {
+            let v = run(&mut Machine::default(), &on, &[(LWIN, true), (k.0, true), (k.0, false), (LWIN, false)]);
+            assert_eq!((v[1].swallow, v[1].key, v[2].swallow), (true, Some(Key::Native(k.0, false)), true), "{k:?}");
+            assert_eq!(v[3].key, None, "Start must not open afterwards");
+        }
+        // Lock is the business of Windows itself, but does no harm; the emoji and the languages stay with it.
+        for k in [VK_OEM_PERIOD, VK_SPACE, VK_H] {
+            assert!(run(&mut Machine::default(), &on, &[(LWIN, true), (k.0, true)]).iter().all(|v| !v.swallow), "{k:?}");
+        }
+        let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (VK_X.0, true)]);
+        assert!(!v[1].swallow, "with Explorer it is asked");
     }
     #[test]
     fn when_windows_takes_no_keys_from_us() {
@@ -534,7 +586,7 @@ mod tests {
     #[test]
     fn game_switcher_works_with_or_without_start() {
         for win_only in [false, true] {
-            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, tray: false, switching: false, deaf: false };
+            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, files: false, tray: false, switching: false, deaf: false, alone: false };
             let mut m = Machine::default();
             let start = run(&mut m, &on, &[(ALT, true), (TAB, true)]);
             assert_eq!(start[1], Verdict { swallow: true, mask: false, key: Some(Key::Switch(false)) });

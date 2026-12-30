@@ -1,0 +1,12 @@
+[package]
+name = "buttons"
+description = "Round title bar buttons, as on a Mac, over those of every window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+smooth-platform.workspace = true
+windows.workspace = true

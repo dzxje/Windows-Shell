@@ -3,6 +3,7 @@
 //! Before anything is hidden the original state is written to a file. As long as that file
 //! exists the taskbar is ours to restore: on exit, by the guard process, or on the next start.
 use crate::util::data_dir;
+use crate::{appbar, own};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -48,10 +49,16 @@ fn command(bar: HWND, id: usize) -> bool {
 }
 /// Hide all windows, or bring back those that were hidden. Explorer keeps track of them.
 pub fn toggle_desktop() -> bool {
+    if own::alone() {
+        return crate::wins::toggle_all();
+    }
     explorer_bars().first().is_some_and(|b| command(*b, SHOW_DESKTOP))
 }
 /// Open the window that runs a command, and bring it to the front. Waits for it, so not for the interface.
 pub fn run_dialog() -> bool {
+    if own::alone() {
+        return own_run_dialog();
+    }
     let Some(bar) = explorer_bars().first().copied() else { return false };
     let mut explorer = 0;
     unsafe { GetWindowThreadProcessId(bar, Some(&mut explorer)) };
@@ -79,6 +86,29 @@ pub fn run_dialog() -> bool {
         }
     }
     false
+}
+
+/// The same window, shown by ourselves. Returns when it is closed.
+fn own_run_dialog() -> bool {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::System::LibraryLoader::*;
+    type Show = unsafe extern "system" fn(HWND, HICON, PCWSTR, PCWSTR, PCWSTR, u32);
+    unsafe {
+        let Ok(shell) = LoadLibraryExW(w!("shell32.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else { return false };
+        // It has a number and no name.
+        let Some(show) = GetProcAddress(shell, PCSTR(61 as *const u8)) else { return false };
+        let show = std::mem::transmute::<unsafe extern "system" fn() -> isize, Show>(show);
+        // The programs it starts want an apartment, and this may be a worker that has a shared one.
+        let done = std::thread::spawn(move || {
+            let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+            let home = std::env::var("USERPROFILE").map(HSTRING::from).unwrap_or_default();
+            show(HWND::default(), HICON::default(), PCWSTR(home.as_ptr()), PCWSTR::null(), PCWSTR::null(), 0);
+            if com {
+                CoUninitialize();
+            }
+        });
+        done.join().is_ok()
+    }
 }
 
 fn data(h: HWND) -> APPBARDATA {
@@ -130,6 +160,9 @@ pub fn hidden() -> bool {
     note().exists()
 }
 pub fn hide() {
+    if own::alone() {
+        return;
+    }
     ask(|| {
         let state = (!hidden()).then(|| unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) } as u32);
         if state.is_some_and(|s| smooth_core::store::write_atomic(&note(), s.to_string().as_bytes()).is_err()) {
@@ -144,6 +177,9 @@ pub fn hide() {
 }
 /// Hide what Explorer has shown again.
 pub fn cover() {
+    if own::alone() {
+        return;
+    }
     if RETURNED.load(SeqCst) || !hidden() {
         return;
     }
@@ -158,6 +194,9 @@ pub fn cover() {
 }
 /// After Explorer restarted: its new taskbar knows nothing of the old one.
 pub fn cover_again() {
+    if own::alone() {
+        return;
+    }
     cover();
     ask(|| {
         if !RETURNED.load(SeqCst) && hidden() {
@@ -168,6 +207,9 @@ pub fn cover_again() {
 }
 /// Put everything back, without waiting for Explorer longer than that. The guard does what is not done by then.
 pub fn give_back(time: Duration) {
+    if own::alone() {
+        return;
+    }
     ask(restore);
     if !time.is_zero() {
         finish(time);
@@ -175,6 +217,9 @@ pub fn give_back(time: Duration) {
 }
 /// Put everything back. Safe to call at any time, from any process, but it waits for Explorer.
 pub fn restore() {
+    if own::alone() {
+        return;
+    }
     let Ok(t) = std::fs::read_to_string(note()) else { return };
     let bars = explorer_bars();
     if bars.is_empty() {
@@ -200,6 +245,9 @@ pub fn restore() {
 /// A taskbar that hides itself can come back stuck in view, until the pointer passes over it.
 /// Called once things have calmed down after `restore`.
 pub fn settle() {
+    if own::alone() {
+        return;
+    }
     let stuck = || unsafe {
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
@@ -254,6 +302,10 @@ pub struct Strip {
 }
 impl Strip {
     pub fn new(hwnd: isize, message: u32) -> Strip {
+        if own::alone() {
+            appbar::answer(ABM_NEW, &mut appbar::Ask { window: hwnd, message, ..Default::default() });
+            return Strip { hwnd };
+        }
         ask(move || {
             let mut d = data(crate::util::hwnd(hwnd));
             d.uCallbackMessage = message;
@@ -265,6 +317,10 @@ impl Strip {
         let rc = strip_rect(m, top, height);
         let edge = if top { ABE_TOP } else { ABE_BOTTOM };
         let hwnd = self.hwnd;
+        if own::alone() {
+            appbar::answer(ABM_SETPOS, &mut appbar::Ask { window: hwnd, edge, area: [rc.left, rc.top, rc.right, rc.bottom], ..Default::default() });
+            return;
+        }
         ask(move || {
             let mut d = data(crate::util::hwnd(hwnd));
             d.uEdge = edge;
@@ -277,6 +333,10 @@ impl Strip {
 impl Drop for Strip {
     fn drop(&mut self) {
         let h = self.hwnd;
+        if own::alone() {
+            appbar::answer(ABM_REMOVE, &mut appbar::Ask { window: h, ..Default::default() });
+            return;
+        }
         ask(move || {
             unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(crate::util::hwnd(h))) };
         });

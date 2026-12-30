@@ -6,7 +6,7 @@ use files_core::text::{percent, size};
 use smooth_shapes::{rect, Rect};
 
 /// How much of the bottom of the card the pills may take.
-pub const HEIGHT: f32 = 128.0;
+pub const HEIGHT: f32 = 136.0;
 /// The height of one pill.
 const PILL: f32 = 36.0;
 
@@ -25,7 +25,7 @@ enum Pill<'a> {
 pub fn paint(ui: &mut Ui, st: &State, width: f32, height: f32) {
     let words = w(st.lang());
     let dec = crate::look::decimal(st.lang());
-    let mut bottom = height - 10.0;
+    let mut bottom = height - 18.0;
 
     let folder = st.folder();
     let selected = folder.selected();

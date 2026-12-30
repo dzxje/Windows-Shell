@@ -9,6 +9,7 @@ use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
+use smooth_compose::thread::Thread;
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::claude::Told;
@@ -24,7 +25,8 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, cast, keys, media, net, notify, pair, power, taskbar, tray, util, wins};
+use smooth_platform::one::Kind;
+use smooth_platform::{audio, cast, keys, media, net, notify, own, pair, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -32,7 +34,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 use windows::core::Result;
-use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Memory kept for speed goes back so many ms after a panel closes.
@@ -221,6 +222,8 @@ pub struct App {
     agents_at: Option<(u64, std::time::SystemTime)>,
     /// Memory was given back this often since something was open.
     rests: u32,
+    /// Something was open since the graphics device is there.
+    used_much: bool,
     /// The settings had the keyboard when a panel opened over them.
     pub over: bool,
     /// The app whose session of Claude Code was last told about, and when.
@@ -249,6 +252,8 @@ pub struct App {
     active: bool,
     tray_menu: Option<TrayMenu>,
     passing: Option<Passing>,
+    /// The program that Win+E opens instead of File Explorer.
+    pub win_e: Option<String>,
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
@@ -311,6 +316,10 @@ pub struct App {
     /// How far the agenda has been looked through for reminders.
     reminders: smooth_core::remind::Watch,
     quit: bool,
+    /// The rest of the program is to end too.
+    all: bool,
+    /// Explorer is to come after us.
+    explorer: bool,
 }
 
 fn beep() {
@@ -381,6 +390,7 @@ impl App {
             agents_at: None,
             over: false,
             rests: 0,
+            used_much: false,
             told_by: (String::new(), Instant::now()),
             hover: None,
             pointer: None,
@@ -395,6 +405,7 @@ impl App {
             soft: false,
             before: 0,
             passing: None,
+            win_e: None,
             active: false,
             tray_menu: None,
             covered: vec![],
@@ -433,6 +444,8 @@ impl App {
             pins_were: vec![],
             reminders: Default::default(),
             quit: false,
+            all: true,
+            explorer: false,
         };
         a.tidy();
         if a.st.stash.forget_codes() {
@@ -534,7 +547,22 @@ impl App {
                 self.tick(t);
             }
         }
+        if smooth_platform::one::broke() {
+            // What happened is written down already.
+            std::panic::resume_unwind(Box::new("in the middle of a message"));
+        }
         self.leave();
+    }
+
+    /// The graphics device is another one: nothing painted with the last one can be used.
+    fn renewed(&mut self) {
+        for s in &mut self.screens {
+            s.recover_thumbs();
+        }
+        self.restyle();
+        for s in &mut self.screens {
+            let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
+        }
     }
 
     /// Repaint what changed and find out when something happens next.
@@ -561,13 +589,7 @@ impl App {
         }
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
-            for s in &mut self.screens {
-                s.recover_thumbs();
-            }
-            self.restyle();
-            for s in &mut self.screens {
-                let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
-            }
+            self.renewed();
         }
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
         self.take_off();
@@ -881,10 +903,7 @@ impl App {
             Tick::Install => self.install_unseen(),
             Tick::News => self.tell_news(),
             Tick::Clean if self.st.update.busy() => {}
-            Tick::Clean => {
-                crate::update::clean();
-                crate::install::take_name();
-            }
+            Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Warmth => {
                 if let Some(n) = self.st.night {
@@ -921,6 +940,10 @@ impl App {
                     if self.shown.window.is_none() {
                         self.rests += 1;
                         self.thin_out();
+                        // What the last panel left in the graphics device is several times what the bar needs.
+                        if std::mem::take(&mut self.used_much) && self.gfx.renew() {
+                            self.renewed();
+                        }
                         // Whoever comes back soon finds the small pictures still there.
                         if self.rests == RESTED {
                             self.st.icons.borrow_mut().retain(|k, _| !k.starts_with("preview:") && !k.starts_with("wall:"));
@@ -1005,6 +1028,9 @@ impl App {
                     self.restyle();
                     self.wallpaper();
                 }
+                if !self.run.trial && takeover::win_e() != self.win_e {
+                    self.take_keys();
+                }
                 self.after(Tick::Display, 400);
             }
             Ev::Display => self.after(Tick::Display, 400),
@@ -1053,6 +1079,10 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::Leave) => self.quit_alone(),
+            Ev::Call(Call::Buttons) => crate::round_buttons(),
+            Ev::Call(Call::Explorer) if own::alone() => self.back_to_explorer(),
+            Ev::Call(Call::Explorer) => {}
             Ev::Call(Call::Show) => self.settings(),
             Ev::Told(t) => self.told(*t),
             Ev::Hotkey(n) => {
@@ -1492,7 +1522,8 @@ impl App {
                 st.update.stage = Stage::Ready;
                 self.dirty |= topic::UPDATE;
                 self.keep_timer();
-                self.quit();
+                // Windows that are open go on in the old copy until they are closed.
+                self.quit_alone();
             }
             Msg::Updated(Err(e)) => {
                 // Nobody asked for one that came by itself. It is tried again after the next look.
@@ -1690,20 +1721,24 @@ impl App {
     fn take_keys(&mut self) {
         let here = !self.game;
         let [win, alt_tab, volume, clips] = self.run.keys(&self.st.cfg);
+        self.win_e = if self.run.trial { None } else { takeover::win_e() };
+        let files = here && self.win_e.is_some();
         // In a game only what the settings leave to it: Start, and switching between windows.
         let taken = [
             (&keys::WIN, here && win),
             (&keys::WIN_ONLY, self.game && win),
             (&keys::ALT_TAB, alt_tab),
-            (&keys::VOLUME, here && volume),
+            // Without Explorer nobody else hears them.
+            (&keys::VOLUME, here && (volume || own::alone())),
             (&keys::CLIPS, here && clips),
             (&keys::NOTES, here && !self.run.trial && self.st.cfg.home.notifications),
+            (&keys::FILES, files),
             (&keys::TRAY, here && !self.run.trial && self.st.cfg.general.replace_taskbar),
         ];
         for (key, on) in taken {
             key.store(on, Relaxed);
         }
-        if alt_tab || win || here && (volume || clips) {
+        if alt_tab || win || files || own::alone() || here && (volume || clips) {
             keys::start(self.link.post(Msg::Key));
             self.after(Tick::Keys, 5 * 60_000);
         } else {
@@ -1781,10 +1816,16 @@ impl App {
         let mut owner = HashMap::new();
         for w in &list {
             let own = smooth_core::tasks::own_shortcut(&w.aumid, &st.shortcuts, &apps).map(str::to_string);
-            let app = || smooth_core::tasks::match_app(&w.aumid, &w.exe, &apps).map(|i| st.apps[i].id.clone());
+            // The windows of this program are told apart by their names alone, also without shortcuts in the Start menu.
+            let part = Kind::of_id(&w.aumid);
+            if let Some(kind) = part {
+                st.names.entry(kind.id().into()).or_insert_with(|| kind.name(smooth_core::i18n::language_code() == "vi").into());
+            }
+            let exe = if part.is_some() { "" } else { &w.exe };
+            let app = || smooth_core::tasks::match_app(&w.aumid, exe, &apps).map(|i| st.apps[i].id.clone());
             let id = own.or_else(app).unwrap_or_else(|| {
                 // A pinned program that is not in the app list goes by its path.
-                if !w.exe.is_empty() {
+                if !exe.is_empty() {
                     w.exe.clone()
                 } else {
                     w.aumid.clone()
@@ -2236,6 +2277,7 @@ impl App {
     /// Something was closed: what it needed goes back in a moment.
     pub fn rest_soon(&mut self) {
         self.rests = 0;
+        self.used_much = true;
         self.later(Tick::Trim, TRIM);
     }
     pub fn forget_password(&mut self) {
@@ -2544,8 +2586,8 @@ impl App {
         }
         let own = Version::own().to_string();
         match self.news.take() {
-            Some(News::Updated) => self.say_update(&tr("Barely is now {}").replace("{}", &own), tr("Click to see what is new")),
-            Some(News::Failed(v)) => self.say_update(&tr("Barely {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
+            Some(News::Updated) => self.say_update(&tr("Windows Shell is now {}").replace("{}", &own), tr("Click to see what is new")),
+            Some(News::Failed(v)) => self.say_update(&tr("Windows Shell {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
             None => {}
         }
     }
@@ -2605,7 +2647,7 @@ impl App {
     fn tell_version(&mut self, v: Version) {
         if !self.quiet() && !self.game && self.memory.tell(v) {
             let _ = store::save(&crate::update::memory_file(), &self.memory);
-            self.say_update(&tr("Barely {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
+            self.say_update(&tr("Windows Shell {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
     }
     /// Whether this version is put in place without anybody asking.
@@ -2832,7 +2874,19 @@ impl App {
     pub fn quit(&mut self) {
         self.quit = true;
     }
+    /// We are the shell and are to be it no longer.
+    pub fn back_to_explorer(&mut self) {
+        self.explorer = true;
+        self.quit_alone();
+    }
+    /// Only the taskbar; windows and round buttons go on.
+    pub fn quit_alone(&mut self) {
+        self.all = false;
+        self.quit = true;
+    }
     fn leave(&mut self) {
+        // From here on nobody takes this for a running taskbar and asks it for something.
+        win::destroy(self.host);
         self.screen_time();
         self.save();
         audio::stop_listening();
@@ -2863,17 +2917,38 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
     enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
 }
 
+struct Host(isize);
+impl Drop for Host {
+    fn drop(&mut self) {
+        win::destroy(self.0);
+    }
+}
+
+/// What is to happen after the taskbar has ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// The windows go on.
+    Stay,
+    /// The rest of the program ends as well.
+    End,
+    /// Explorer becomes the shell again.
+    Explorer,
+}
+
 /// Start the interface and stay in it until the end.
-pub fn start(run: Run) -> Result<()> {
-    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+pub fn start(run: Run) -> Result<After> {
+    // Has to live as long as the thread.
+    let _thread = Thread::new()?;
     util::stay_quick();
-    // Animations need it for as long as the thread runs.
-    let _queue =
-        unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
-    // For dragging things onto the bar.
-    unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
-    App::new(run)?.main_loop();
-    Ok(())
+    let mut app = App::new(run)?;
+    // Also when it breaks down.
+    let _host = Host(app.host);
+    app.main_loop();
+    Ok(match (app.explorer, app.all) {
+        (true, _) => After::Explorer,
+        (_, true) => After::End,
+        _ => After::Stay,
+    })
 }
 
 fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {

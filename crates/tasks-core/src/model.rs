@@ -1,4 +1,5 @@
 //! What the parts of the task manager tell each other.
+use std::sync::Arc;
 
 /// A process. Windows uses numbers again, so the time it started belongs to its name.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -39,6 +40,48 @@ pub struct Proc {
     pub critical: bool,
     /// Efficiency mode is on.
     pub efficient: bool,
+    /// The busiest part of a graphics card, 0..=100, and the memory taken on it.
+    pub gpu: f32,
+    pub gpu_memory: u64,
+    pub threads: u32,
+    pub session: u32,
+    /// All its threads were put to sleep, as Windows does with apps from the Store.
+    pub suspended: bool,
+    /// Its window does not answer.
+    pub hung: bool,
+    pub priority: Priority,
+    /// Processor time since it started, in 100 ns, and all it has read and written.
+    pub time: u64,
+    pub io: u64,
+    /// Only while the page with the details is open. `None` if Windows does not tell without administrator rights.
+    pub user: Option<Arc<str>>,
+    pub command: Option<Arc<str>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Priority {
+    Idle,
+    Below,
+    #[default]
+    Normal,
+    Above,
+    High,
+    Realtime,
+}
+
+impl Priority {
+    pub const ALL: [Priority; 6] = [Priority::Realtime, Priority::High, Priority::Above, Priority::Normal, Priority::Below, Priority::Idle];
+    /// From the base priority of its threads.
+    pub fn of_base(base: i32) -> Priority {
+        match base {
+            ..=4 => Priority::Idle,
+            5..=6 => Priority::Below,
+            7..=8 => Priority::Normal,
+            9..=10 => Priority::Above,
+            11..=15 => Priority::High,
+            _ => Priority::Realtime,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -57,6 +100,61 @@ pub struct Net {
     /// Bytes per second.
     pub down: u64,
     pub up: u64,
+}
+
+/// A graphics card.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gpu {
+    /// What Windows calls it as long as it runs.
+    pub luid: u64,
+    pub name: String,
+    /// Its busiest part, 0..=100.
+    pub busy: f32,
+    /// The parts by what they do, the busiest first.
+    pub engines: Vec<(String, f32)>,
+    /// Memory in use and there is, in bytes: its own, and what it may take of the computer's.
+    pub dedicated: (u64, u64),
+    pub shared: (u64, u64),
+}
+
+/// Somebody who is signed in.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Session {
+    pub id: u32,
+    pub user: String,
+    /// Signed in, but at the moment without a screen.
+    pub away: bool,
+    /// The one this program runs in.
+    pub mine: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Run {
+    Running,
+    Starting,
+    Stopping,
+    Paused,
+    #[default]
+    Stopped,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Service {
+    pub name: String,
+    pub title: String,
+    pub state: Run,
+    /// 0 when it does not run.
+    pub pid: u32,
+    /// Windows accepts that it is stopped.
+    pub can_stop: bool,
+}
+
+/// What to do with a service.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verb {
+    Start,
+    Stop,
+    Restart,
 }
 
 /// The whole computer at one moment.
@@ -78,6 +176,8 @@ pub struct Reading {
     pub uptime: u64,
     pub disks: Vec<Disk>,
     pub nets: Vec<Net>,
+    /// Empty while no page shows them.
+    pub gpus: Vec<Gpu>,
 }
 
 /// Where Windows keeps something that starts with it.
@@ -119,6 +219,10 @@ pub enum Fail {
     Denied,
     /// It ended in the meantime.
     Gone,
+    /// Other services that run need it.
+    Needed,
+    /// There is no such file or service.
+    Missing,
     /// The code of the error.
     Other(i32),
 }

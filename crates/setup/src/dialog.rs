@@ -1,15 +1,13 @@
 //! The few windows of the installer: Windows' own task dialog.
 use setup::Action;
 use windows::core::{w, BOOL, HSTRING, PCWSTR};
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::UI::Controls::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TITLE: PCWSTR = w!("Windows Shell");
 
 pub fn vietnamese() -> bool {
-    // The low ten bits name the language; 0x2A is Vietnamese.
-    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x2a }
+    smooth_platform::util::shown_language() == "vi"
 }
 
 /// What to do, and whether folders are to open with Files. `None` to close.

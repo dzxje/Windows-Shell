@@ -7,10 +7,6 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 
-[[bin]]
-name = "files"
-path = "src/main.rs"
-
 [dependencies]
 files-core = { path = "../files-core" }
 window.workspace = true
@@ -19,10 +15,8 @@ smooth-shapes.workspace = true
 smooth-motion.workspace = true
 smooth-core.workspace = true
 smooth-compose.workspace = true
+smooth-platform.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 windows-numerics.workspace = true
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-
-[build-dependencies]
-winresource = "0.1"

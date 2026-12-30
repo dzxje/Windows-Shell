@@ -14,6 +14,10 @@ pub const BIG: &str = "big:";
 
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
+    let instead = (smooth_platform::own::alone() && apps::is_explorer(key)).then_some(smooth_platform::one::Kind::Files);
+    if let Some(kind) = smooth_platform::one::Kind::of_id(key).or(instead) {
+        return kind.picture(SIZE.load(Relaxed));
+    }
     if let Some(p) = key.strip_prefix("preview:") {
         return apps::preview(p, 256);
     }

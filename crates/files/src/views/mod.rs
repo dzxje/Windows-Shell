@@ -11,7 +11,7 @@ pub mod top;
 use crate::state::{Act, Role, Spot};
 use smooth_compose::painter::{Align, Painter, TextStyle};
 use smooth_core::edit::TextBox;
-use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::color::{rgb, Color, Palette};
 use smooth_shapes::{rect, Rect};
 
 pub struct Ui<'a, 'p> {
@@ -25,12 +25,7 @@ pub struct Ui<'a, 'p> {
 
 /// The colour that menus, pills and dialogs are filled with.
 pub fn pop(c: &Palette) -> Color {
-    let (h, ..) = c.accent.hsl();
-    if c.dark {
-        Color::from_hsl(h, 0.13, 0.13)
-    } else {
-        Color::from_hsl(h, 0.30, 0.98)
-    }
+    rgb(if c.dark { 0x333338 } else { 0xffffff })
 }
 
 impl<'a, 'p> Ui<'a, 'p> {
@@ -59,10 +54,26 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// The soft fill under what is chosen; the text on it stays in the colour of text. `contrast` draws its edge.
     pub fn chosen(&self, r: Rect, radius: f32, contrast: bool) {
-        self.p.fill(r, radius, self.c.accent.alpha(if self.c.dark { 0.18 } else { 0.14 }));
+        self.p.fill(r, radius, self.c.raised);
         if contrast {
             self.p.stroke(r, radius, 1.0, self.c.text);
         }
+    }
+    /// The chosen one of a few that lie in a hollow: it stands out of it.
+    pub fn lifted(&self, r: Rect, radius: f32, contrast: bool) {
+        if self.c.dark || contrast {
+            return self.chosen(r, radius, contrast);
+        }
+        self.p.fill(r, radius, Color::WHITE);
+        self.p.stroke(r, radius, 1.0 / self.p.scale, self.c.rim);
+    }
+    /// The strong fill of a chosen row. What is on it takes the colour that is returned.
+    pub fn picked(&self, r: Rect, radius: f32, contrast: bool) -> Color {
+        self.p.fill(r, radius, self.c.accent);
+        if contrast {
+            self.p.stroke(r, radius, 1.0, self.c.text);
+        }
+        self.c.on_accent
     }
     pub fn spot(&mut self, r: Rect, act: Act, label: &str, glow: Option<f32>) -> &mut Spot {
         let at = self.spots.len();
@@ -104,7 +115,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let marked = (focused && preedit.is_none() && from != to).then(|| (x(from), x(to)));
         self.p.clip(a.inset(-1.0, 0.0));
         if let Some((l, r)) = marked {
-            self.p.fill(rect(a.x + l - shift, a.cy() - size * 0.7, r - l, size * 1.4), 2.0, self.c.accent.alpha(0.4));
+            self.p.fill(rect(a.x + l - shift, a.cy() - size * 0.7, r - l, size * 1.4), 2.0, self.c.accent.alpha(if self.c.dark { 0.6 } else { 0.35 }));
         }
         if !shown.is_empty() {
             self.text(&shown, rect(a.x - shift, a.y, a.w + shift + 4000.0, a.h), size, 400, self.c.text);

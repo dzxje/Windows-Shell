@@ -71,7 +71,47 @@ const DELEGATE: &str = "DelegateExecute";
 const WIN_E: &str = r"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 /// What opens what: the class, the verb under it, and what follows the program in the command.
 /// `Folder` is deliberately not here: it also covers Control Panel, This PC and other places that must stay with Explorer.
-const GROUPS: [(&str, &str, &str); 3] = [("Directory", "open", r#""%1""#), ("Drive", "open", r#""%1""#), (WIN_E, "opennewwindow", "--this-pc")];
+type Group = (&'static str, &'static str, &'static str);
+static GROUPS: [Group; 3] = [("Directory", "open", r#""%1""#), ("Drive", "open", r#""%1""#), (WIN_E, "opennewwindow", "--this-pc")];
+
+/// What can be switched on by itself. Each part has a record of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// Folders and drives.
+    Folders,
+    /// The keys Win+E.
+    WinE,
+}
+impl Part {
+    pub const ALL: [Part; 2] = [Part::Folders, Part::WinE];
+    fn groups(self) -> &'static [Group] {
+        match self {
+            Part::Folders => &GROUPS[..2],
+            Part::WinE => &GROUPS[2..],
+        }
+    }
+    /// The name of its record.
+    pub fn journal(self) -> &'static str {
+        match self {
+            Part::Folders => "before.json",
+            Part::WinE => "before-win-e.json",
+        }
+    }
+}
+
+/// The one program that everything is in. Before it, Tệp was a program of its own, `files.exe`.
+const APP: &str = "windowsshell.exe";
+const OPTION: &str = "--files ";
+
+/// What has to follow the program before the thing to open.
+fn option(exe: &str) -> &'static str {
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or(exe);
+    if name.eq_ignore_ascii_case(APP) {
+        OPTION
+    } else {
+        ""
+    }
+}
 
 fn command_key(class: &str, verb: &str) -> String {
     format!(r"{class}\shell\{verb}\command")
@@ -86,14 +126,14 @@ pub struct Wanted {
 
 /// Every value that is written while switched on, in the order of writing. The marker goes first, so that a command of ours
 /// is never there without it.
-pub fn wanted(exe: &str) -> Vec<Wanted> {
+pub fn wanted(part: Part, exe: &str) -> Vec<Wanted> {
     let mut out = Vec::new();
     let mut add = |key: String, name: &str, value: &str| out.push(Wanted { key, name: name.into(), value: Value::text(value) });
-    for (class, verb, tail) in GROUPS {
+    for &(class, verb, tail) in part.groups() {
         let command = command_key(class, verb);
         add(command.clone(), MARK, MARK_VALUE);
         add(command.clone(), DELEGATE, "");
-        add(command, "", &format!("\"{exe}\" {tail}"));
+        add(command, "", &format!("\"{exe}\" {}{tail}", option(exe)));
         // The classes of folders and drives name no default verb of their own; with one, ours is taken.
         if verb == "open" {
             add(format!(r"{class}\shell"), "", "open");
@@ -154,12 +194,40 @@ fn chain(key: &str) -> impl Iterator<Item = &str> {
 /// Whether a command is one that we write, whatever folder the program is in.
 fn our_shape(command: &str) -> bool {
     let lower = command.to_lowercase();
-    GROUPS.iter().any(|(_, _, tail)| lower.strip_suffix(&format!("files.exe\" {}", tail.to_lowercase())).is_some_and(|front| front.starts_with('"')))
+    [("files.exe", ""), (APP, OPTION)]
+        .iter()
+        .any(|(name, option)| GROUPS.iter().any(|(_, _, tail)| lower.strip_suffix(&format!("\\{name}\" {option}{}", tail.to_lowercase())).is_some_and(|front| front.starts_with('"'))))
+}
+
+/// The program in the command of Win+E, if that command is ours.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn win_e(reg: &dyn Registry) -> Option<String> {
+    let (class, verb, tail) = GROUPS[2];
+    let key = command_key(class, verb);
+    if reg.get(&key, MARK).ok()?? != Value::text(MARK_VALUE) {
+        return None;
+    }
+    let command = reg.get(&key, "").ok()??.as_text();
+    let (exe, rest) = command.strip_prefix('"')?.split_once('"')?;
+    if rest.trim_start() != format!("{}{tail}", option(exe)) {
+        return None;
+    }
+    our_shape(&command).then(|| exe.to_string())
+}
+
+/// Whether something of this part still opens with that very program.
+pub fn leads_to(part: Part, reg: &dyn Registry, exe: &str) -> Result<bool, Error> {
+    for w in wanted(part, exe).into_iter().filter(|w| w.name.is_empty() && w.key.ends_with("command")) {
+        if reg.get(&w.key, "")?.as_ref() == Some(&w.value) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Removes what carries our marker, for when there is no journal to go by. What was there before is not known.
-fn repair(reg: &mut dyn Registry, report: &mut Report) -> Result<(), Error> {
-    for (class, verb, _) in GROUPS {
+fn repair(part: Part, reg: &mut dyn Registry, report: &mut Report) -> Result<(), Error> {
+    for &(class, verb, _) in part.groups() {
         let command = command_key(class, verb);
         if reg.get(&command, MARK)? != Some(Value::text(MARK_VALUE)) {
             continue;
@@ -186,14 +254,14 @@ fn repair(reg: &mut dyn Registry, report: &mut Report) -> Result<(), Error> {
 }
 
 /// Switches on, or finishes switching on, or points an earlier switch at a program that moved.
-pub fn enable(reg: &mut dyn Registry, journal: &Path, exe: &str) -> Result<(), Error> {
+pub fn enable(part: Part, reg: &mut dyn Registry, journal: &Path, exe: &str) -> Result<(), Error> {
     let old = load(journal)?;
     if old.is_none() {
         // Left over from a journal that was lost: it must not be taken for what was there before.
-        repair(reg, &mut Report::default())?;
+        repair(part, reg, &mut Report::default())?;
     }
     let mut j = old.unwrap_or(Journal { version: 1, entries: Vec::new(), created: Vec::new() });
-    let wanted = wanted(exe);
+    let wanted = wanted(part, exe);
     for w in &wanted {
         for key in chain(&w.key) {
             if !reg.key_exists(key)? && !j.created.iter().any(|c| c == key) {
@@ -229,18 +297,25 @@ pub struct Report {
     pub left: Vec<String>,
 }
 
+impl Report {
+    pub fn add(&mut self, other: Report) {
+        self.changed |= other.changed;
+        self.left.extend(other.left);
+    }
+}
+
 /// Switches off: puts back what was there. Can be repeated until it succeeds.
-pub fn disable(reg: &mut dyn Registry, journal: &Path) -> Result<Report, Error> {
+pub fn disable(part: Part, reg: &mut dyn Registry, journal: &Path) -> Result<Report, Error> {
     let mut report = Report::default();
     let j = match load(journal) {
         Ok(Some(j)) => j,
         Ok(None) => {
-            repair(reg, &mut report)?;
+            repair(part, reg, &mut report)?;
             return Ok(report);
         }
         Err(Error::Journal(_)) => {
             // Kept for whoever wants to look; what carries the marker is removed all the same.
-            repair(reg, &mut report)?;
+            repair(part, reg, &mut report)?;
             std::fs::rename(journal, journal.with_extension("bad.json"))?;
             return Ok(report);
         }
@@ -249,7 +324,7 @@ pub fn disable(reg: &mut dyn Registry, journal: &Path) -> Result<Report, Error> 
     report.changed = true;
     // Who took over a command since keeps the whole of that class as they left it.
     let mut taken = Vec::new();
-    for (class, verb, _) in GROUPS {
+    for &(class, verb, _) in part.groups() {
         let command = command_key(class, verb);
         if let Some(e) = j.entries.iter().find(|e| e.key == command && e.name.is_empty()) {
             let now = reg.get(&command, "")?;
@@ -296,16 +371,27 @@ pub enum Status {
     Partial,
 }
 
-pub fn status(reg: &dyn Registry, journal: &Path, exe: &str) -> Result<Status, Error> {
+impl Status {
+    /// Of both parts together.
+    pub fn both([a, b]: [Status; 2]) -> Status {
+        if a == b {
+            a
+        } else {
+            Status::Partial
+        }
+    }
+}
+
+pub fn status(part: Part, reg: &dyn Registry, journal: &Path, exe: &str) -> Result<Status, Error> {
     let mut all = true;
-    for w in wanted(exe) {
+    for w in wanted(part, exe) {
         all &= reg.get(&w.key, &w.name)?.as_ref() == Some(&w.value);
     }
     if all {
         return Ok(Status::On);
     }
     let mut marked = false;
-    for (class, verb, _) in GROUPS {
+    for &(class, verb, _) in part.groups() {
         marked |= reg.get(&command_key(class, verb), MARK)?.is_some();
     }
     Ok(if marked || journal.exists() { Status::Partial } else { Status::Off })

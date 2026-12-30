@@ -2,27 +2,43 @@
 
 use std::collections::BTreeSet;
 
-/// A program that is installed if it lies beside `setup.exe`.
-pub struct Program {
-    pub exe: &'static str,
-    /// Its name in the Start menu, in Vietnamese and in English.
-    link: [&'static str; 2],
-}
-impl Program {
-    pub fn link(&self, vietnamese: bool) -> String {
-        format!("{}.lnk", self.link[usize::from(!vietnamese)])
-    }
-}
-pub const PROGRAMS: [Program; 4] = [
-    Program { exe: "barely.exe", link: ["Barely", "Barely"] },
-    Program { exe: "files.exe", link: ["Tệp", "Windows Shell Files"] },
-    Program { exe: "tasks.exe", link: ["Tác vụ", "Windows Shell Tasks"] },
-    Program { exe: "settings.exe", link: ["Cài đặt Windows Shell", "Windows Shell Settings"] },
-];
-/// What the first installer called its shortcuts, so that an update takes them away.
-const EARLIER_LINKS: [&str; 2] = ["Files.lnk", "Task Manager.lnk"];
+/// The one program. `setup.exe` installs it from beside itself.
+pub const APP: &str = "WindowsShell.exe";
+/// What it was before: programs of their own, and later their files are taken away.
+pub const EARLIER: [&str; 5] = ["barely.exe", "files.exe", "tasks.exe", "settings.exe", "buttons.exe"];
+/// Those that have no window to close, and end when they are asked to with `--quit`.
+pub const QUIET: [&str; 4] = ["windowsshell.exe", "barely.exe", "smooth.exe", "buttons.exe"];
+/// Names in the Start menu, in Vietnamese and in English: the taskbar, then Tệp, Tác vụ and Cài đặt.
+pub const LINKS: [[&str; 2]; 4] = [["Windows Shell", "Windows Shell"], ["Tệp", "Windows Shell Files"], ["Tác vụ", "Windows Shell Tasks"], ["Cài đặt Windows Shell", "Windows Shell Settings"]];
+/// What earlier installers called their shortcuts, so that an update takes them away.
+const EARLIER_LINKS: [&str; 3] = ["Barely", "Files", "Task Manager"];
 pub const SETUP: &str = "setup.exe";
 pub const LIST: &str = "installed.txt";
+
+fn known_link(name: &str) -> bool {
+    name.strip_suffix(".lnk").is_some_and(|n| EARLIER_LINKS.contains(&n) || LINKS.iter().flatten().any(|l| *l == n))
+}
+
+/// What was on before, in either form, and what has to be on afterwards.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Was {
+    pub bar: bool,
+    pub buttons: bool,
+}
+impl Was {
+    /// The options to start the one program with, if at all. Whoever had only the round buttons gets only those.
+    pub fn options(self) -> Option<&'static [&'static str]> {
+        match self {
+            Was { bar: true, .. } => Some(&[]),
+            Was { buttons: true, .. } => Some(&["--buttons"]),
+            _ => None,
+        }
+    }
+    /// The same as an entry that starts it with Windows.
+    pub fn command(self, exe: &str) -> Option<String> {
+        self.options().map(|o| o.iter().fold(format!("\"{exe}\""), |all, o| format!("{all} {o}")))
+    }
+}
 
 /// The names beside a program while it is being replaced, by us or by the updater of the shell.
 pub fn aside(exe: &str) -> [String; 2] {
@@ -44,10 +60,10 @@ impl Installed {
         let mut out = Installed::default();
         for line in text.lines() {
             match line.split_once(' ') {
-                Some(("file", n)) if n == SETUP || PROGRAMS.iter().any(|p| p.exe == n) => {
+                Some(("file", n)) if n == SETUP || n == APP || EARLIER.contains(&n) => {
                     out.files.insert(n.to_string());
                 }
-                Some(("link", n)) if EARLIER_LINKS.contains(&n) || PROGRAMS.iter().any(|p| p.link(true) == n || p.link(false) == n) => {
+                Some(("link", n)) if known_link(n) => {
                     out.links.insert(n.to_string());
                 }
                 _ => {}
@@ -148,11 +164,18 @@ mod tests {
         assert_eq!(program_of("x"), "x");
     }
     #[test]
-    fn the_names_in_both_languages() {
-        let links = |vi| PROGRAMS.iter().map(|p| p.link(vi)).collect::<Vec<_>>();
-        assert_eq!(links(true), ["Barely.lnk", "Tệp.lnk", "Tác vụ.lnk", "Cài đặt Windows Shell.lnk"]);
-        assert_eq!(links(false), ["Barely.lnk", "Windows Shell Files.lnk", "Windows Shell Tasks.lnk", "Windows Shell Settings.lnk"]);
+    fn earlier_names_are_known_but_not_others() {
+        let text = "file WindowsShell.exe\nfile barely.exe\nfile windowsshell.old.exe\nlink Barely.lnk\nlink Windows Shell.lnk\nlink Barely\nlink Barely.lnk.lnk\n";
+        assert_eq!(Installed::parse(text).text(), "file WindowsShell.exe\nfile barely.exe\nlink Barely.lnk\nlink Windows Shell.lnk\n");
         assert_eq!(aside("files.exe"), ["files.old.exe", "files.new.exe"]);
+    }
+    #[test]
+    fn what_was_on_stays_on() {
+        let was = |bar, buttons| Was { bar, buttons }.command(r"C:\a b\WindowsShell.exe");
+        assert_eq!(was(true, true).as_deref(), Some(r#""C:\a b\WindowsShell.exe""#));
+        assert_eq!(was(true, false), was(true, true));
+        assert_eq!(was(false, true).as_deref(), Some(r#""C:\a b\WindowsShell.exe" --buttons"#));
+        assert_eq!(was(false, false), None);
     }
     #[test]
     fn command_lines() {

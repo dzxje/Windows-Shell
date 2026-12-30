@@ -1,0 +1,28 @@
+[package]
+name = "windows-shell"
+description = "Windows Shell: taskbar, files, tasks, settings and round buttons in one program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "WindowsShell"
+path = "src/main.rs"
+# The test program of a bin would have no manifest; what can be tested is in the libraries.
+test = false
+
+[target.'cfg(windows)'.dependencies]
+smooth-shell = { path = "../shell" }
+smooth-core.workspace = true
+smooth-platform.workspace = true
+files = { path = "../files" }
+tasks = { path = "../tasks" }
+settings = { path = "../settings" }
+buttons.workspace = true
+desktop.workspace = true
+windows.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

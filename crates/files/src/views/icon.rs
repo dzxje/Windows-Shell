@@ -24,9 +24,6 @@ pub const VIDEO: char = '\u{E714}';
 pub const DRIVE: char = '\u{EDA2}';
 pub const BIN: char = '\u{E74D}';
 pub const CLOUD: char = '\u{E753}';
-pub const FOLDER: char = '\u{E8B7}';
-const FOLDER_FILL: char = '\u{E8D5}';
-const PAGE: char = '\u{E7C3}';
 pub const OPEN: char = '\u{E8A7}';
 pub const NEW_TAB: char = '\u{E8A9}';
 pub const OPEN_WITH: char = '\u{E7AC}';
@@ -49,49 +46,67 @@ pub const REFRESH: char = '\u{E72C}';
 pub const MORE: char = '\u{E712}';
 pub const WARNING: char = '\u{E7BA}';
 
-/// The colour of a kind on dark and on light glass.
-fn colour(kind: Kind, dark: bool) -> Color {
-    let (d, l) = match kind {
-        Kind::Folder => (0xf5c16c, 0xa8650a),
-        Kind::Pdf => (0xf87171, 0xc62828),
-        Kind::Image => (0x5eead4, 0x0f766e),
-        Kind::Video => (0xa78bfa, 0x6d28d9),
-        Kind::Audio => (0xf9a8d4, 0xbe185d),
-        Kind::Sheet => (0x4ade80, 0x15803d),
-        Kind::Word => (0x7fb0ff, 0x1d4ed8),
-        Kind::Slides => (0xfb9f5b, 0xc2410c),
-        Kind::Archive => (0xe5c76b, 0x92700c),
-        Kind::App => (0x9cc3d5, 0x35657d),
-        _ => (0xc6c6d2, 0x55555f),
-    };
-    rgb(if dark { d } else { l })
+/// The colour of the pages of a kind.
+fn colour(kind: Kind) -> Color {
+    rgb(match kind {
+        Kind::Pdf => 0xff5a52,
+        Kind::Image => 0x12b5a0,
+        Kind::Video => 0x9b6bff,
+        Kind::Audio => 0xff5fa2,
+        Kind::Sheet => 0x22b25a,
+        Kind::Word => 0x3f86ff,
+        Kind::Slides => 0xff8a3d,
+        Kind::Archive => 0xb5774a,
+        Kind::App => 0x4b9dff,
+        Kind::Code => 0x6f83a6,
+        _ => 0x949bad,
+    })
 }
 
-/// A folder or a page in the colour of its kind, filling a square.
+/// A folder or a page in the colour of its kind, filling a square. White on the page says which kind it is: a sign where it is
+/// small, a word where there is room to read one.
 pub fn file(ui: &Ui, kind: Kind, r: Rect, dim: f32) {
-    let col = colour(kind, ui.c.dark).alpha(dim);
-    let size = r.h * 0.86;
+    let k = r.h / 48.0;
+    let at = |x: f32, y: f32, w: f32, h: f32| rect(r.x + x * k, r.y + y * k, w * k, h * k);
+    let fade = |c: Color| c.alpha(c.a * dim);
     if kind == Kind::Folder {
-        ui.icon(FOLDER_FILL, r, size, col.alpha(0.24 * dim));
-        ui.icon(FOLDER, r, size, col);
+        // Yellow stays clear of the blue of a chosen row, and is what a folder has always been in Windows.
+        let (light, deep) = (rgb(0xffd666), rgb(0xf5a623));
+        ui.p.fill(at(4.0, 7.0, 19.0, 20.0), 5.0 * k, fade(deep));
+        // Its left corner is hidden behind the tab.
+        ui.p.fill(at(12.0, 11.0, 32.0, 18.0), 5.0 * k, fade(deep));
+        ui.p.fill_gradient(at(4.0, 15.0, 40.0, 26.0), 5.0 * k, &[(0.0, fade(light)), (1.0, fade(deep))], false);
         return;
     }
-    ui.icon(PAGE, r, size, col);
-    let mark = match kind {
-        Kind::Image => Some(PICTURE),
-        Kind::Video => Some(PLAY),
-        Kind::Audio => Some(MUSIC),
-        Kind::Sheet => Some(GRID),
-        Kind::Archive => Some(ZIP),
-        Kind::Code => Some('\u{E943}'),
-        Kind::App => Some('\u{E737}'),
-        Kind::Font => Some('\u{E8D2}'),
-        Kind::Slides => Some('\u{E786}'),
-        Kind::Shortcut => Some(LINK),
-        Kind::Other => None,
-        _ => Some('\u{E700}'),
+    let col = colour(kind);
+    let page = at(8.0, 4.0, 32.0, 40.0);
+    ui.p.fill_gradient(page, 7.0 * k, &[(0.0, fade(col.mix(Color::WHITE, 0.12))), (1.0, fade(col.mix(Color::BLACK, 0.08)))], false);
+    let ink = fade(Color::WHITE);
+    let word = match kind {
+        Kind::Pdf => "PDF",
+        Kind::Sheet => "XLS",
+        Kind::Word => "DOC",
+        Kind::Slides => "PPT",
+        Kind::Archive => "ZIP",
+        _ => "",
     };
-    if let Some(mark) = mark {
-        ui.icon(mark, rect(r.x, r.y + r.h * 0.12, r.w, r.h), r.h * 0.34, col);
+    if !word.is_empty() && r.h >= 44.0 {
+        ui.center(word, page, 11.0 * k, 700, ink);
+        return;
     }
+    let mark = match kind {
+        Kind::Image => PICTURE,
+        Kind::Video => PLAY,
+        Kind::Audio => MUSIC,
+        Kind::Sheet => GRID,
+        Kind::Archive => ZIP,
+        Kind::Code => '\u{E943}',
+        Kind::App => '\u{E737}',
+        Kind::Font => '\u{E8D2}',
+        Kind::Slides => '\u{E786}',
+        Kind::Shortcut => LINK,
+        Kind::Other => return,
+        _ => '\u{E700}',
+    };
+    ui.icon(mark, page, 19.0 * k, ink);
 }

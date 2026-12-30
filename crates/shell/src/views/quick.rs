@@ -417,7 +417,7 @@ fn night(ui: &mut Ui, mut a: Rect) {
     let v = (COOLEST - n.warmth.clamp(WARMEST, COOLEST)) as f32 / (COOLEST - WARMEST) as f32;
     ui.slider(a.cut_top(38.0), v, Some(g::NIGHT), tr("How warm"), Slide::Warmth);
     let r = a.cut_top(26.0).inset(4.0, 0.0);
-    ui.text(tr("Barely"), r, 11.5, 400, ui.c.faint);
+    ui.text(tr("Windows Shell"), r, 11.5, 400, ui.c.faint);
     ui.right(tr("Like candlelight"), r, 11.5, 400, ui.c.faint);
 }
 

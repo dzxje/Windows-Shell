@@ -14,7 +14,7 @@ use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::{rect, Rect};
-use smooth_platform::{apps, audio, clipboard, keys, taskbar, util, wins};
+use smooth_platform::{apps, audio, clipboard, keys, one, own, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -1101,7 +1101,7 @@ impl App {
         use keys::Key;
         if self.st.recording.as_ref().filter(|_| !matches!(k, Key::Switch(_) | Key::SwitchKey(_) | Key::SwitchDone)).is_some() {
             if k != Key::Win {
-                self.refuse(tr("Barely already uses these keys"), None);
+                self.refuse(tr("Windows Shell already uses these keys"), None);
             }
             return;
         }
@@ -1167,6 +1167,7 @@ impl App {
                 }
                 self.choose(if back { -1 } else { 1 });
             }
+            Key::Files => self.files(),
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
@@ -1187,7 +1188,23 @@ impl App {
             VK_G => "ms-gamebar:",
             VK_I => "ms-settings:",
             VK_P => "DisplaySwitch.exe",
+            VK_E if self.win_e.is_some() => return self.files(),
+            // A second Explorer might take itself for the shell.
+            VK_E if own::alone() => {
+                self.close(false);
+                one::start(one::Kind::Files, &["--this-pc"]);
+                return;
+            }
             VK_E => "explorer.exe",
+            VK_LEFT | VK_RIGHT => return wins::half(wins::foreground(), k == VK_RIGHT),
+            VK_X => {
+                self.close(false);
+                let at = self.keyboard();
+                return self.open_menu(What::Menu(Menu::Bar), at.monitor, at.x, at.y);
+            }
+            VK_U => "ms-settings:easeofaccess",
+            VK_K => "ms-settings-connectabledevices:devicediscovery",
+            VK_PAUSE => "ms-settings:about",
             VK_R => {
                 self.close(false);
                 return util::thread("run", || {
@@ -1200,6 +1217,24 @@ impl App {
         self.close(false);
         util::thread("open", move || {
             util::run(program, "", false);
+        });
+    }
+    /// Win+E, when Tệp has taken it over.
+    fn files(&mut self) {
+        let Some(exe) = self.win_e.clone() else { return };
+        self.close(false);
+        self.expect();
+        util::thread("files", move || {
+            let me = std::env::current_exe().is_ok_and(|e| e.as_os_str().eq_ignore_ascii_case(&exe));
+            if me && one::start(one::Kind::Files, &["--this-pc"]) {
+                return;
+            }
+            // Before everything was one program, Files was one of its own.
+            let args = if exe.to_lowercase().ends_with(&format!("\\{}", one::EXE.to_lowercase())) { "--files --this-pc" } else { "--this-pc" };
+            // Moved or removed since: better File Explorer than nothing.
+            if !util::run(&exe, args, false) {
+                util::run("explorer.exe", "", false);
+            }
         });
     }
     fn choose(&mut self, by: isize) {

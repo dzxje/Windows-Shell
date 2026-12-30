@@ -4,6 +4,7 @@
 //! Nothing here knows about the interface.
 pub mod access;
 pub mod agents;
+pub mod appbar;
 pub mod apps;
 pub mod audio;
 pub mod btaudio;
@@ -18,6 +19,8 @@ pub mod media;
 pub mod net;
 pub mod night;
 pub mod notify;
+pub mod one;
+pub mod own;
 pub mod pair;
 pub mod power;
 pub mod privacy;

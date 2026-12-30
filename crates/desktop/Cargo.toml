@@ -1,0 +1,18 @@
+[package]
+name = "desktop"
+description = "The picture behind everything and the icons on it, for when Explorer does not run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+smooth-core.workspace = true
+smooth-platform.workspace = true
+windows.workspace = true
+windows-core.workspace = true
