@@ -48,7 +48,7 @@ jobs:
           git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked --workspace
+      - run: cargo build --release --locked --workspace --example before --bins
       - name: It gives its version
         shell: bash
         run: |
@@ -67,6 +67,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $pkg = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pkg"
           Copy-Item target/release/WindowsShell.exe, target/release/setup.exe $pkg
+          $buttons = (Resolve-Path target/release/examples/before.exe).Path
           $dir = "$env:LOCALAPPDATA\Programs\WindowsShell"
           $classes = 'Software\Classes'
           $winE = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
@@ -137,7 +138,8 @@ jobs:
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           $barely = "$env:LOCALAPPDATA\Programs\Barely"
           New-Item -ItemType Directory -Force -Path $dir, $barely | Out-Null
-          foreach ($f in 'files.exe', 'tasks.exe', 'settings.exe', 'buttons.exe') { Copy-Item "$pkg\WindowsShell.exe" "$dir\$f" }
+          foreach ($f in 'files.exe', 'tasks.exe', 'settings.exe') { Copy-Item "$pkg\WindowsShell.exe" "$dir\$f" }
+          Copy-Item $buttons "$dir\buttons.exe"
           Copy-Item "$pkg\WindowsShell.exe" "$barely\barely.exe"
           Set-Content "$dir\installed.txt" "file files.exe`nfile tasks.exe`nfile settings.exe`nfile buttons.exe`nfile setup.exe`n" -NoNewline
           if (-not (Test-Path $run)) { New-Item $run | Out-Null }
@@ -150,7 +152,7 @@ jobs:
           if ((VerbCommand $winE 'opennewwindow') -ne "`"$dir\files.exe`" --this-pc") { throw 'Win+E of the earlier program' }
           Remove-Item "$env:LOCALAPPDATA\WindowsShell\buttons.txt" -ErrorAction SilentlyContinue
           # The round buttons run in their earlier form.
-          Start-Process "$dir\buttons.exe" '--buttons'
+          Start-Process "$dir\buttons.exe"
           Start-Sleep 2
           if ((Ours).Count -ne 1) { throw 'The earlier buttons do not run' }
           # One that does not start leaves everything as it was.
@@ -160,7 +162,9 @@ jobs:
           Run "$bad\setup.exe" '--install', '--quiet' 1
           Start-Sleep 2
           if ((Ours).Path -ne "$dir\buttons.exe") { throw "The earlier buttons are not back: $((Ours).Path)" }
-          if ((Test-Path $app) -or -not (Test-Path "$barely\barely.exe") -or -not (Get-ItemProperty $run).Barely) { throw 'Not as it was after a version that does not start' }
+          if ((Test-Path $app) -or -not (Test-Path "$barely\barely.exe") -or -not (Get-ItemProperty $run).Barely) {
+            throw "Not as it was after a version that does not start: $((Get-ChildItem $dir, $barely -ErrorAction SilentlyContinue).FullName) $(Get-ItemProperty $run)"
+          }
 
           Run "$pkg\setup.exe" '--install', '--quiet'
           if ((Ours).Path -ne $app) { throw "The buttons did not move over: $((Ours).Path)" }
@@ -194,7 +198,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path demo | Out-Null
-          $exe = (Resolve-Path 'target/release/barely.exe').Path
+          $exe = (Resolve-Path 'target/release/WindowsShell.exe').Path
           # Each entry: view, file name, then the options of --render.
           $renders = @(
             @('bar', 'bar-dark-vi.png', 'vi', 'scale=2'),
@@ -212,22 +216,20 @@ jobs:
             $p = Start-Process -FilePath $exe -ArgumentList (@('--render', $r[0], $file) + $options) -Wait -PassThru
             Write-Host "$($r[0]) -> $($r[1]) (exit $($p.ExitCode))"
           }
-          $files = (Resolve-Path 'target/release/files.exe').Path
           foreach ($v in 'list', 'grid', 'menu', 'rename', 'deleted', 'thispc', 'narrow', 'empty', 'error') {
             foreach ($look in 'dark', 'light') {
               $file = "demo/files-$v-$look.png"
-              Start-Process -FilePath $files -ArgumentList (@('--render', $v, $file, 'vi', 'scale=2') + $(if ($look -eq 'light') { @('light') } else { @() })) -Wait
+              Start-Process -FilePath $exe -ArgumentList (@('--files', '--render', $v, $file, 'vi', 'scale=2') + $(if ($look -eq 'light') { @('light') } else { @() })) -Wait
               if (-not (Test-Path $file)) { throw "Missing $file" }
             }
           }
           foreach ($program in @(
               @('tasks', @('processes', 'performance', 'startup', 'question')),
               @('settings', @('overview', 'taskbar', 'files', 'look', 'sound', 'system', 'about', 'question', 'search')))) {
-            $exe = (Resolve-Path "target/release/$($program[0]).exe").Path
             foreach ($v in $program[1]) {
               foreach ($look in 'dark', 'light') {
                 $file = "demo/$($program[0])-$v-$look.png"
-                Start-Process -FilePath $exe -ArgumentList (@('--render', $v, $file, 'vi', 'scale=2') + $(if ($look -eq 'light') { @('light') } else { @() })) -Wait
+                Start-Process -FilePath $exe -ArgumentList (@("--$($program[0])", '--render', $v, $file, 'vi', 'scale=2') + $(if ($look -eq 'light') { @('light') } else { @() })) -Wait
                 if (-not (Test-Path $file)) { throw "Missing $file" }
               }
             }
