@@ -133,6 +133,7 @@ jobs:
           Same $before (Snapshot)
           Rename-Item "$dir\gone.exe" 'WindowsShell.exe'
           Run "$pkg\setup.exe" '--uninstall', '--quiet'
+          if (Test-Path $dir) { throw "$dir is left: $(Get-ChildItem $dir)" }
 
           # From the programs of their own that came before, with a separate Barely, to the one with everything.
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'

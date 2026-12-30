@@ -262,7 +262,7 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
     let running = Was { bar: before.running().bar && other.is_none(), ..before.running() };
 
     if moving {
-        if let Err(e) = put(&source, &dir, &before, in_place, w) {
+        if let Err(e) = put(&source, &dir, &before, &mut list, in_place, w) {
             before.bring_back();
             return Err(e);
         }
@@ -310,7 +310,7 @@ pub fn install(o: &Options, vi: bool) -> Result<Done, String> {
 }
 
 /// Closes what runs and puts the new files there. Whatever fails here, the earlier programs are all still in their places.
-fn put(source: &Path, dir: &Path, before: &Before, in_place: bool, w: Words) -> Result<(), String> {
+fn put(source: &Path, dir: &Path, before: &Before, list: &mut Installed, in_place: bool, w: Words) -> Result<(), String> {
     let busy = |p: &running::Process| {
         let path = &p.path;
         Err(w.say(
@@ -339,9 +339,8 @@ fn put(source: &Path, dir: &Path, before: &Before, in_place: bool, w: Words) -> 
         return Ok(());
     }
     // The list first: whatever is interrupted after this can still be removed.
-    let mut list = read_list(dir)?;
     list.files.extend([APP, SETUP].map(String::from));
-    write_list(dir, &list)?;
+    write_list(dir, list)?;
     replace(&source.join(APP), &dir.join(APP))?;
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     replace(&me, &dir.join(SETUP)).inspect_err(|_| {
