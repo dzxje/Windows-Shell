@@ -36,11 +36,13 @@ jobs:
       - run: cargo build --release --locked -p windows-shell -p setup
       - name: It says what it should
         run: test "$(target/release/WindowsShell.exe --version | tr -d '\r')" = "Windows Shell ${TAG#v}"
-      # Copies up to 0.6.0-vi.6 look for smooth.exe, and 0.6.0-vi.7 for barely.exe. It is the same program.
+      # setup.exe needs the program beside it, so there is a zip with both. Nothing here is called barely.exe or smooth.exe: copies of
+      # Barely look for such a file and would turn into Windows Shell without having been asked. They move over with setup.exe.
       - run: |
           mkdir out && cp target/release/{WindowsShell.exe,setup.exe} notes.md out && cd out
-          cp WindowsShell.exe barely.exe && cp WindowsShell.exe smooth.exe
-          sha256sum -t WindowsShell.exe setup.exe barely.exe smooth.exe > SHA256SUMS.txt
+          7z a -tzip WindowsShell-x64.zip WindowsShell.exe setup.exe ../LICENSE ../CREDITS.md > /dev/null
+          test "$(7z l -ba WindowsShell-x64.zip | wc -l)" = 4
+          sha256sum -t WindowsShell-x64.zip WindowsShell.exe setup.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -76,9 +78,8 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: |
+            out/WindowsShell-x64.zip
             out/WindowsShell.exe
             out/setup.exe
-            out/barely.exe
-            out/smooth.exe
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/WindowsShell.exe out/setup.exe out/barely.exe out/smooth.exe out/SHA256SUMS.txt --verify-tag --title "Windows Shell ${TAG#v}" --notes-file out/notes.md
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/WindowsShell-x64.zip out/WindowsShell.exe out/setup.exe out/SHA256SUMS.txt --verify-tag --title "Windows Shell ${TAG#v}" --notes-file out/notes.md

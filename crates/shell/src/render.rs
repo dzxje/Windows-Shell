@@ -591,10 +591,33 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     Ok((pw, ph, px))
 }
 
+/// The made-up names, also in Vietnamese; every other language has them in English.
+fn own(name: &'static str) -> &'static str {
+    if !smooth_core::i18n::tag().starts_with("vi") {
+        return name;
+    }
+    match name {
+        "Northern Lights" => "Đêm phương Bắc",
+        "The Quiet Hours" => "Những giờ yên",
+        "Headphones" => "Tai nghe",
+        "Lighthouse" => "Hải Đăng",
+        "Design review" => "Duyệt thiết kế",
+        "Starts in 15 minutes in the small room" => "15 phút nữa, ở phòng nhỏ",
+        "Messages" => "Tin nhắn",
+        "Meet at the north entrance, 13:00" => "Gặp ở cổng bắc, 13:00",
+        "Small room" => "Phòng nhỏ",
+        "Dinner with Ola" => "Ăn tối với Lan",
+        "Call the bank" => "Gọi ngân hàng",
+        "Ada" => "An",
+        "Ada Nowak" => "Nguyễn An",
+        _ => name,
+    }
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
-    cfg.general.name = "Ada".into();
+    cfg.general.name = own("Ada").into();
     cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
@@ -602,7 +625,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, language: "en", accent: None });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
-    st.user = "Ada Nowak".into();
+    st.user = own("Ada Nowak").into();
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
         None => None,
@@ -676,8 +699,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), tint));
     st.track = Some(os::media::Track {
         app: "MSEdge".into(),
-        title: "Northern Lights".into(),
-        artist: "The Quiet Hours".into(),
+        title: own("Northern Lights").into(),
+        artist: own("The Quiet Hours").into(),
         cover: Some(cover),
         playing: true,
         position: 83.0,
@@ -696,23 +719,23 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         volume: 0.62,
         muted: false,
         device: "a".into(),
-        devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
+        devices: vec![dev("a", own("Headphones"), true), dev("b", "Desk speakers", false)],
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
     let bt = |n: &str, connected, battery, audio| os::net::Bluetooth { name: n.into(), connected, battery, audio };
     st.net = os::net::Net {
         online: true,
-        name: "Lighthouse".into(),
+        name: own("Lighthouse").into(),
         wireless: true,
         bars: 3,
         wifi: Some(true),
         scanning: false,
         bluetooth: Some(true),
-        networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
+        networks: vec![wifi(own("Lighthouse"), 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         blocked: false,
         failed: Some("Harbour Guest".into()),
-        devices: vec![bt("Headphones", true, Some(80), true), bt("Speaker", false, None, true), bt("Keyboard", false, None, false)],
+        devices: vec![bt(own("Headphones"), true, Some(80), true), bt("Speaker", false, None, true), bt("Keyboard", false, None, false)],
         joining: None,
         refused: None,
     };
@@ -749,14 +772,14 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     };
     st.notes = vec![
         note(1, "Mail", "MSEdge", "Olek Kowal", "Are we still on for tomorrow? I can bring the prints.", 240),
-        note(2, "Calendar", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Design review", "Starts in 15 minutes in the small room", 3000),
+        note(2, "Calendar", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", own("Design review"), own("Starts in 15 minutes in the small room"), 3000),
     ];
-    st.code = Some(Code { digits: "482913".into(), from: "Messages".into(), copied: false, until: Instant::now() + Duration::from_secs(60) });
+    st.code = Some(Code { digits: "482913".into(), from: own("Messages").into(), copied: false, until: Instant::now() + Duration::from_secs(60) });
     for (t, k) in [
         (500, StashKind::Text("https://www.rust-lang.org/learn".into())),
         (90, StashKind::Files(vec![r"C:\Windows\notepad.exe".into(), "b".into()])),
-        (40, StashKind::Text("Meet at the north entrance, 13:00".into())),
-        (5, StashKind::Code { code: "482913".into(), from: "Messages".into() }),
+        (40, StashKind::Text(own("Meet at the north entrance, 13:00").into())),
+        (5, StashKind::Code { code: "482913".into(), from: own("Messages").into() }),
     ] {
         st.stash.push(k, utc - t, None);
     }
@@ -771,8 +794,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         end: day.add(d).at(m + len),
         all_day: false,
     };
-    st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.events = vec![ev(own("Design review"), own("Small room"), 0, 990, 45), ev(own("Dinner with Ola"), "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
+    st.own = vec![OwnEvent { title: own("Call the bank").into(), start: day.at(17 * 60 + 30) }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

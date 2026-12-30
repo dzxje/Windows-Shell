@@ -18,24 +18,49 @@ fn entry(name: &str, size: u64, modified: i64) -> Entry {
     Entry { name: name.into(), flags: Flags { dir: size == 0, ..Flags::default() }, size, modified, created: modified }
 }
 
-fn downloads() -> Vec<Entry> {
+/// The invented names in English.
+const ENGLISH: [(&str, &str); 15] = [
+    ("Bộ cài", "Installers"),
+    ("Báo cáo quý 4.pdf", "Report Q4.pdf"),
+    ("Ảnh chụp màn hình 31-12.png", "Screenshot 31-12.png"),
+    ("Demo thanh tác vụ.mp4", "Taskbar demo.mp4"),
+    ("Ngân sách 2027.xlsx", "Budget 2027.xlsx"),
+    ("Hình nền tím.jpg", "Purple wallpaper.jpg"),
+    ("Hóa đơn điện tháng 12.pdf", "Electricity bill December.pdf"),
+    ("Tài liệu dự án", "Project papers"),
+    ("Kế hoạch ra mắt.docx", "Launch plan.docx"),
+    ("Bộ biểu tượng.zip", "Icon set.zip"),
+    ("Nhạc nền giới thiệu.mp3", "Intro music.mp3"),
+    ("Thuyết trình nhóm.pptx", "Team presentation.pptx"),
+    ("Ghi chú cuộc họp.txt", "Meeting notes.txt"),
+    ("Dữ liệu", "Data"),
+    ("Ảnh 2026", "Photos 2026"),
+];
+
+/// An invented name in the language of the picture.
+pub fn named(lang: Lang, name: &str) -> &str {
+    ENGLISH.iter().find(|e| lang == Lang::En && e.0 == name).map_or(name, |e| e.1)
+}
+
+fn downloads(lang: Lang) -> Vec<Entry> {
     const KB: u64 = 1024;
     const MB: u64 = 1024 * KB;
+    let say = |n: &'static str| named(lang, n);
     vec![
-        entry("Bộ cài smooth", 0, at(12, 31, 14, 5)),
-        entry("Báo cáo quý 4.pdf", 2 * MB + 420 * KB, at(12, 31, 13, 42)),
-        entry("Ảnh chụp màn hình 31-12.png", MB + 820 * KB, at(12, 31, 11, 20)),
-        entry("Demo thanh tác vụ.mp4", 44 * MB, at(12, 31, 10, 18)),
-        entry("Ngân sách 2027.xlsx", 86 * KB, at(12, 31, 9, 30)),
-        entry("smooth-1.4.2-x64.exe", 6 * MB + 310 * KB, at(12, 31, 8, 42)),
-        entry("Hình nền tím.jpg", 3 * MB + 110 * KB, at(12, 30, 22, 10)),
-        entry("Hóa đơn điện tháng 12.pdf", 217 * KB, at(12, 29, 17, 4)),
-        entry("Tài liệu dự án", 0, at(12, 28, 15, 0)),
-        entry("Kế hoạch ra mắt.docx", 365 * KB, at(12, 28, 10, 12)),
-        entry("Bộ biểu tượng.zip", 18 * MB + 720 * KB, at(12, 22, 16, 45)),
-        entry("Nhạc nền giới thiệu.mp3", 4 * MB + 920 * KB, at(12, 18, 9, 2)),
-        entry("Thuyết trình nhóm.pptx", 12 * MB + 520 * KB, at(12, 11, 14, 30)),
-        entry("Ghi chú cuộc họp.txt", 6 * KB, at(12, 4, 11, 0)),
+        entry(say("Bộ cài"), 0, at(12, 31, 14, 5)),
+        entry(say("Báo cáo quý 4.pdf"), 2 * MB + 420 * KB, at(12, 31, 13, 42)),
+        entry(say("Ảnh chụp màn hình 31-12.png"), MB + 820 * KB, at(12, 31, 11, 20)),
+        entry(say("Demo thanh tác vụ.mp4"), 44 * MB, at(12, 31, 10, 18)),
+        entry(say("Ngân sách 2027.xlsx"), 86 * KB, at(12, 31, 9, 30)),
+        entry(say("viewer-1.4.2-x64.exe"), 6 * MB + 310 * KB, at(12, 31, 8, 42)),
+        entry(say("Hình nền tím.jpg"), 3 * MB + 110 * KB, at(12, 30, 22, 10)),
+        entry(say("Hóa đơn điện tháng 12.pdf"), 217 * KB, at(12, 29, 17, 4)),
+        entry(say("Tài liệu dự án"), 0, at(12, 28, 15, 0)),
+        entry(say("Kế hoạch ra mắt.docx"), 365 * KB, at(12, 28, 10, 12)),
+        entry(say("Bộ biểu tượng.zip"), 18 * MB + 720 * KB, at(12, 22, 16, 45)),
+        entry(say("Nhạc nền giới thiệu.mp3"), 4 * MB + 920 * KB, at(12, 18, 9, 2)),
+        entry(say("Thuyết trình nhóm.pptx"), 12 * MB + 520 * KB, at(12, 11, 14, 30)),
+        entry(say("Ghi chú cuộc họp.txt"), 6 * KB, at(12, 4, 11, 0)),
     ]
 }
 
@@ -60,13 +85,13 @@ pub fn state(lang: Lang, look: Look, size: (f32, f32)) -> State {
     st.known = known.into_iter().map(|(k, p)| (k, format!("{home}{p}"))).collect();
     let gb = 1u64 << 30;
     let drive = |root: &str, label: &str, total: u64, free: u64| Drive { root: root.into(), kind: DriveKind::Fixed, label: label.into(), total: Some(total * gb), free: Some(free * gb) };
-    st.drives = vec![drive(r"C:\", "Windows", 476, 86), drive(r"D:\", "Dữ liệu", 931, 549)];
-    for path in [format!(r"{home}\Projects\Windows-Shell"), format!(r"{home}\Pictures\Ảnh 2026")] {
+    st.drives = vec![drive(r"C:\", "Windows", 476, 86), drive(r"D:\", named(lang, "Dữ liệu"), 931, 549)];
+    for path in [format!(r"{home}\Projects\Windows-Shell"), format!(r"{home}\Pictures\{}", named(lang, "Ảnh 2026"))] {
         st.tabs.open(Place::Dir(path), false);
         st.folders.push(Default::default());
     }
     st.tabs.active_mut().order = Order { key: Key::Modified, down: true, folders_first: false };
-    st.folder_mut().set_entries(downloads());
+    st.folder_mut().set_entries(downloads(lang));
     st.arrange(true);
     st
 }
@@ -96,7 +121,7 @@ mod tests {
     #[test]
     fn downloads_are_newest_first_and_grouped() {
         let st = st();
-        assert_eq!(st.folder().keys[0], "Bộ cài smooth");
+        assert_eq!(st.folder().keys[0], "Bộ cài");
         assert!(st.folder().groups.len() > 1);
         assert_eq!(st.path_of(1).unwrap(), r"C:\Users\Minh\Downloads\Báo cáo quý 4.pdf");
         assert_eq!(st.title(st.place()), "Tải xuống");

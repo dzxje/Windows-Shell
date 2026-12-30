@@ -3,26 +3,36 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Windows Shell: what they will notice, in plain words.
 
-## Next
+## 1.0.0
 
-### Barely is now part of Windows Shell
+The first release of Windows Shell. Barely, the taskbar, is now one part of it.
 
-- One program instead of five: `WindowsShell.exe` is the taskbar, Files, Task Manager, Settings and the round buttons. They run together and
-  take less memory than before, most of all when several windows are open.
-- After the Start menu or a panel was open, the taskbar gives back more of the memory it needed for it.
-- A window that breaks down no longer takes anything else along, and quitting while Files is copying lets it finish first.
-- On the taskbar every window still has its own button, icon and name.
-- `setup.exe` takes over from the separate programs and keeps your settings, switches and what starts with Windows. Older copies find this
-  version as an update by themselves; run `setup.exe` once to bring everything together.
-- The taskbar is still made from [Smooth by fursonek](https://github.com/fursonek/smooth); all credits are in `CREDITS.md`.
+### New
 
-### More
-
-- Everything is in the language of Windows by itself: the bar, Files, Task Manager and Settings. Another one can still be chosen for all of them
-  under Settings → General of the bar.
-- An experiment, off by default: Windows Shell can take the place of Explorer. The Settings of Windows and apps from the Store do not open then, so
-  it is not for everyday use. See `docs/SHELL.md`.
+- One program, `WindowsShell.exe`, with a taskbar, a Start menu, a file manager, a task manager, settings and round window buttons. Every
+  part works without the others, and all run in one process.
+- Files: tabs, list and grid, search as you type, dragging between windows, zip files, and undo. It opens your folders in place of File Explorer
+  only if you switch that on.
+- Task Manager: processes, performance, app history, startup apps, users, details and services.
+- Settings: one window for everything here, and a search that also finds the pages of the Settings of Windows.
+- Three round buttons on the windows of other programs. Off until you switch them on under Settings → Appearance.
 - A window you minimise shrinks into the icon of its app on the bar, and comes back out of it.
+- Everything is in the language of Windows by itself. Another one can be chosen under Settings → General of the bar.
+- After the Start menu or a panel was open, the taskbar gives back more of the memory it needed for it.
+
+### To install
+
+- Download `WindowsShell-x64.zip`, extract all of it and run `setup.exe`. It needs Windows 11, 64-bit, and no administrator.
+- If you have Barely, `setup.exe` takes its place and keeps your settings, lists, calendars and what starts with Windows. Barely does not change into
+  Windows Shell by itself.
+- The program is not signed, so Windows may warn you. `SHA256SUMS.txt` has the sums of all files.
+
+### Good to know
+
+- So far it has run on one computer. Files, Task Manager, Settings and the round buttons are new.
+- An experiment, off by default: Windows Shell can take the place of Explorer. The Settings of Windows and apps from the Store do not open
+  then, so it is not for everyday use. See `docs/SHELL.md`.
+- The taskbar is made from [Smooth by fursonek](https://github.com/fursonek/smooth); all credits are in `CREDITS.md`.
 
 ## 0.6.0-vi.7
 

@@ -6,8 +6,8 @@ administrator rights.
 
 ## 1. Download
 
-Get `WindowsShell.exe` and `setup.exe` from the [latest release](https://github.com/dzxje/Windows-Shell/releases/latest) and put them in a
-folder where they can stay, such as `Documents\WindowsShell`. To try `WindowsShell.exe` without installing, that file alone is enough.
+Get `WindowsShell-x64.zip` from the [latest release](https://github.com/dzxje/Windows-Shell/releases/latest) and extract all of it into a
+folder where it can stay, such as `Documents\WindowsShell`. To try `WindowsShell.exe` without installing, that file alone is enough.
 
 The file is not signed, so Windows may say that it protected your PC. If you got the file from the page above and trust it, choose *More
 info*, then *Run anyway*. The release page also shows its SHA-256, which you can compare with:

@@ -25,7 +25,7 @@ pub const VIEWS: &str = "list grid menu rename deleted thispc details narrow emp
 fn scene(view: &str, lang: Lang, look: Look) -> Option<State> {
     let size = if view == "narrow" { (726.0, 720.0) } else { (1180.0, 720.0) };
     let mut st = demo::state(lang, look, size);
-    let three = ["Báo cáo quý 4.pdf", "Ảnh chụp màn hình 31-12.png", "Demo thanh tác vụ.mp4"];
+    let three = ["Báo cáo quý 4.pdf", "Ảnh chụp màn hình 31-12.png", "Demo thanh tác vụ.mp4"].map(|n| demo::named(lang, n));
     match view {
         "list" | "narrow" => {
             select(&mut st, &three);
